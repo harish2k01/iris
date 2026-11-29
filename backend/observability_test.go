@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -86,5 +87,44 @@ func TestPayloadAllowlistDropsCredentials(t *testing.T) {
 	detail := safeDetail(map[string]any{"eventType": "Download", "apiKey": "private", "movie": map[string]any{"title": "Example", "path": "private-path"}})
 	if strings.Contains(detail, "private") || !strings.Contains(detail, "Example") {
 		t.Fatal("payload filtering failed")
+	}
+}
+
+func TestHistorySkipsRewritesWhenOnlyVolatileFieldsChange(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "events.json")
+	now := time.Now().UTC().Format(time.RFC3339)
+	s := &server{history: file, events: []Event{{ID: "a", Time: now, State: "Firing", Domain: "Prometheus", LastSeen: now}}}
+	if err := s.saveHistory(); err != nil {
+		t.Fatal(err)
+	}
+	first, _ := os.ReadFile(file)
+
+	// A collection only refreshed LastSeen: within the refresh interval the
+	// file must not be rewritten.
+	s.events[0].LastSeen = time.Now().Add(time.Minute).UTC().Format(time.RFC3339)
+	s.saveHistory()
+	if second, _ := os.ReadFile(file); !bytes.Equal(first, second) {
+		t.Fatal("history rewritten although only LastSeen changed")
+	}
+
+	// A meaningful change is written immediately.
+	s.events[0].State = "Resolved"
+	s.saveHistory()
+	if third, _ := os.ReadFile(file); bytes.Equal(first, third) || !strings.Contains(string(third), `"Resolved"`) {
+		t.Fatal("state change was not persisted")
+	}
+}
+
+func TestHistoryRefreshesVolatileFieldsAfterInterval(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "events.json")
+	now := time.Now().UTC().Format(time.RFC3339)
+	s := &server{history: file, events: []Event{{ID: "a", Time: now, State: "Firing", Domain: "Prometheus", LastSeen: now}}}
+	s.saveHistory()
+	later := time.Now().Add(10 * time.Minute).UTC().Format(time.RFC3339)
+	s.events[0].LastSeen = later
+	s.historyWrites.written = time.Now().Add(-historyRefreshInterval - time.Second)
+	s.saveHistory()
+	if data, _ := os.ReadFile(file); !strings.Contains(string(data), later) {
+		t.Fatal("LastSeen was not refreshed after the interval")
 	}
 }

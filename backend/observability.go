@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -290,6 +291,32 @@ func eventOrder(e Event) string {
 const historyRetentionDays = 30
 const historyRecordLimit = 2000
 
+// historyRefreshInterval bounds how often the history file is rewritten when
+// only volatile fields changed. Every collection (every 15s) stamps LastSeen on
+// active incidents, so without this the whole file was rewritten ~5,800 times
+// a day. Meaningful changes (new events, state changes, webhooks) are still
+// written immediately.
+var historyRefreshInterval = 5 * time.Minute
+
+type historyWriteState struct {
+	content     [sha256.Size]byte // everything that was last written
+	meaningful  [sha256.Size]byte // same, ignoring volatile fields
+	written     time.Time
+}
+
+// historyFingerprint hashes the events without the fields that change on every
+// collection while nothing meaningful happens.
+func historyFingerprint(events []Event) [sha256.Size]byte {
+	stable := make([]Event, len(events))
+	copy(stable, events)
+	for i := range stable {
+		stable[i].LastSeen = ""
+		stable[i].ThrottledPeriodsPercent = nil
+	}
+	data, _ := json.Marshal(stable)
+	return sha256.Sum256(data)
+}
+
 type historyPolicy struct {
 	Days int `json:"days"`
 	MaxRecords int `json:"maxRecords"`
@@ -324,10 +351,20 @@ func (s *server) saveHistory() error {
 	}
 	s.events = kept
 	data, _ := json.Marshal(kept)
+	content := sha256.Sum256(data)
+	meaningful := historyFingerprint(kept)
+	last := &s.historyWrites
+	if content == last.content {
+		return nil
+	}
+	if meaningful == last.meaningful && time.Since(last.written) < historyRefreshInterval {
+		return nil
+	}
 	tmp := s.history + ".tmp"
 	if os.MkdirAll(filepath.Dir(s.history), 0700) != nil || os.WriteFile(tmp, data, 0600) != nil || os.Rename(tmp, s.history) != nil {
 		slog.Error("history_save_failed")
 		return fmt.Errorf("history storage unavailable")
 	}
+	*last = historyWriteState{content: content, meaningful: meaningful, written: time.Now()}
 	return nil
 }
