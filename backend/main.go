@@ -111,7 +111,7 @@ type server struct {
 	prom, kubeURL, sa, token, hook, history string
 	mu                                      sync.Mutex
 	events                                  []Event
-	historyWrites                           historyWriteState
+	historyStore                            historyStore
 	integrations                            []IntegrationConfig
 	podNodes                                map[string]string
 	podCPULimits                            map[string]string

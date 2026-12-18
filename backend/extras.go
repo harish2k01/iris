@@ -102,7 +102,12 @@ func (z *snoozeStore) set(key string, until time.Time, now time.Time) {
 	}
 	if z.file != "" {
 		if raw, err := json.Marshal(z.until); err == nil {
-			if err := os.WriteFile(z.file, raw, 0o600); err != nil {
+			tmp := z.file + ".tmp"
+			err := os.WriteFile(tmp, raw, 0o600)
+			if err == nil {
+				err = os.Rename(tmp, z.file)
+			}
+			if err != nil {
 				slog.Warn("snooze_save_failed", "failure", err.Error())
 			}
 		}
