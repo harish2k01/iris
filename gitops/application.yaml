@@ -6,7 +6,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/harish2k01/olympus
+    repoURL: https://github.com/harish2k01/iris
     targetRevision: main
     path: deploy
   destination:

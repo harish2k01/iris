@@ -80,7 +80,7 @@ internal val LocalShowTests=staticCompositionLocalOf{false}
     Column(Modifier.widthIn(max=640.dp).fillMaxWidth().fillMaxHeight().windowInsetsPadding(WindowInsets.displayCutout).imePadding().padding(horizontal=16.dp)){
      Row(Modifier.fillMaxWidth().height(52.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
       if (pair != null) IconButton(onClick={ if (section != "Overview") section = "Overview" else close() }, modifier = Modifier.size(44.dp).background(DeskColors.surface, RoundedCornerShape(22.dp)).semantics { contentDescription = "Back" }){LabGlyph("Back",DeskColors.text,23.dp)}
-      Text(if (pair == null) "Connect to Olympus" else if (section == "Events") "Notification channels" else "Settings",fontSize=22.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+      Text(if (pair == null) "Connect to your cluster" else if (section == "Events") "Notification channels" else "Settings",fontSize=22.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
 
      }
 
@@ -156,11 +156,11 @@ internal val LocalShowTests=staticCompositionLocalOf{false}
          SettingsHeading("Android Home screen")
          var widgetMessage by remember { mutableStateOf("") }
          SettingsGroup {
-          SettingsAction("Add Olympus status widget") {
+          SettingsAction("Add Iris status widget") {
            val manager = android.appwidget.AppWidgetManager.getInstance(context)
            val component = android.content.ComponentName(context, OlympusStatusWidget::class.java)
            if (!manager.isRequestPinAppWidgetSupported || !manager.requestPinAppWidget(component, null, null)) {
-            widgetMessage = "Open your launcher’s widget picker and choose Olympus status."
+            widgetMessage = "Open your launcher’s widget picker and choose Iris status."
            }
           }
          }
@@ -224,7 +224,7 @@ internal val LocalShowTests=staticCompositionLocalOf{false}
            Triple("critical", "Critical", "Sound and heads-up"),
            Triple("warning", "Warning", "Silent · badge"),
            Triple("notices", "Notices", "Silent · no badge"),
-           Triple("resolved", "Resolved", "Silent · off by default in Olympus")
+           Triple("resolved", "Resolved", "Silent · off by default in Iris")
           ).forEachIndexed { index, (id, label, detail) ->
            if (index > 0) SettingsDivider()
            Row(
@@ -263,14 +263,14 @@ internal val LocalShowTests=staticCompositionLocalOf{false}
         }
         "Connection"->{
          if (pair == null) Text(
-          "Open the pairing screen on your Olympus backend and scan the code. This sets the address and token for you.",
+          "Open the pairing screen on your Iris backend and scan the code. This sets the address and token for you.",
           color = DeskColors.muted, fontSize = 14.sp
          ) else SettingsGroup { SettingsValue("Connection", LiveRepository.state) }
          if (scanning) {
           PairingCamera { content ->
            scanning = false
            scanned = runCatching { PairingCode.parse(content) }.getOrNull()
-           scanMessage = if (scanned == null) "This QR code is not an Olympus pairing code." else ""
+           scanMessage = if (scanned == null) "This QR code is not an Iris pairing code." else ""
           }
           Text("Waiting for a code…", color = DeskColors.muted, fontSize = 12.sp)
          } else if (scanned == null) {

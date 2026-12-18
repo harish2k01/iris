@@ -3,21 +3,21 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <application android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules" android:label="Olympus" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@style/Theme.Olympus" android:supportsRtl="true">
+    <application android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules" android:label="Iris" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@style/Theme.Olympus" android:supportsRtl="true">
         <service android:name=".AlertWatchService" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled continuous connection to a private homelab for immediate operational incident notifications, with a visible stop action." /></service>
-        <receiver android:name=".OlympusStatusWidget" android:exported="false" android:label="Olympus status">
+        <receiver android:name=".OlympusStatusWidget" android:exported="false" android:label="Iris status">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/olympus_widget_info" />
         </receiver>
-        <receiver android:name=".OlympusExpandedStatusWidget" android:exported="false" android:label="Olympus overview">
+        <receiver android:name=".OlympusExpandedStatusWidget" android:exported="false" android:label="Iris overview">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/olympus_widget_expanded_info" />
         </receiver>
-        <receiver android:name=".OlympusLockScreenWidget" android:exported="false" android:label="Olympus lock screen verdict">
+        <receiver android:name=".OlympusLockScreenWidget" android:exported="false" android:label="Iris lock screen verdict">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

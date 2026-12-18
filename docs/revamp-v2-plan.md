@@ -1,0 +1,110 @@
+# Revamp v2 plan: Olympus → Iris
+
+Design canvas, page **v2 · Iris**: https://claude.ai/artifact/CCCRNeenwimTcfMFzc8ZVs (v1 stays on its own page for comparison).
+
+v1 delivered the glance → walk up → act flow (see [revamp-plan.md](revamp-plan.md)). v2 does four things:
+fixes the history write churn properly, renames the app, gives it its own visual identity, and adds
+the two screens that would have caught the write bug: **Storage** and **Changes**.
+
+## 0. Name
+
+**Iris** (working name). In myth, Iris carries messages from Olympus. That is exactly what the app does:
+the cluster stays *olympus* and the app relays its state. The name is short, readable on a launcher, and
+gives the identity its motif: an iris ring, one segment per domain, wrapped round the clock.
+
+Alternatives considered: *Argus* (the hundred-eyed watchman; too close to Argo CD on the same screen),
+*Hestia* (the hearth, always on; less obvious), *Pythia* (oracle; suggests prediction, which the app doesn't do).
+
+What changes with the name:
+- Launcher label, icon, in-app strings, widget names, notification channels, README and docs.
+- `applicationId` stays `dev.olympus.desk`. Changing it would install a second app and force re-pairing; nobody sees it.
+- Backend Kubernetes names (namespace `olympus`, `olympus-backend`, PVC `olympus-history`) stay. Renaming the namespace means migrating the PVC, which isn't worth it. Container image and Helm/Argo app can take the new name later.
+- The GitHub repo is renamed `olympus` → `iris` (GitHub redirects the old URL). homelab-ops `argocd-apps/olympus.yaml` follows it in harish2k01/homelab-ops#485. The Go module path is `github.com/harish2k01/iris/backend`.
+
+## 1. Fix the write churn first (blocks everything else)
+
+The backend is scaled to zero (#11). The fix is in #12. The first commit skipped identical rewrites; reading the code showed more paths that still rewrote the whole file:
+
+| # | Write path | Why it still churns | Fix |
+|---|---|---|---|
+| 1 | `feed()` merges Kubernetes Warning events every collection | Each event's `Time` (LastTimestamp) and message move on every repeat (BackOff, probe failures). They count as meaningful changes, so a crash-looping pod rewrites the file every cycle | Treat those fields, alert summaries and `LastSeen` as volatile: appended at most every 30 min |
+| 2 | `watch()` calls `signal()` for every line of every watch stream | A busy cluster wakes collection every ~2 s instead of 15 s, so path 1 fires ~7× as often | Collections start at least 10 s apart |
+| 3 | `saveHistory()` runs twice per collection (`collectIncidents` and `feed`) | Twice the writes for the same cycle | Harmless now: a save with nothing new writes nothing |
+| 4 | Every save rewrites all ≤2,000 records (~1–2 MB) | Write size grows with history, not with what changed | Append-only JSONL journal plus compaction once a day and on start. A write becomes one line |
+| 5 | Snooze file uses `os.WriteFile` (not atomic) | Torn file on crash | tmp + rename, as history does |
+
+Guard rails so it can't come back silently:
+- Done in #12: `history_write_summary` is logged hourly with writes and bytes.
+- Phase 6: Settings shows backend writes today; the **Storage** screen shows writes/day per volume and raises a *Write churn* chore; a PrometheusRule in homelab-ops alerts when a Longhorn volume writes more than 20× its size per day.
+
+Rollout: merge #12 → image builds → deploy PR sets the image and `replicas: 1` → watch `history_write_summary` and Longhorn write throughput for 24 h.
+Target: under 50 MB/day on `olympus-history`, compared with ~38 GB/day per replica before.
+
+## 2. Identity
+
+| Token | Value | Use |
+|---|---|---|
+| Ground | `#0B0D10` graphite | Always-on background (OLED-friendly) |
+| Surface / raised | `#14181D` / `#1B2027` | Cards, rail |
+| Text / muted | `#ECEEF1` / `#9BA3AE` | Body, labels (≥ 4.5:1 on surfaces) |
+| Iris | `#9D8CFF` | Brand, selection, navigation only. Never a state |
+| OK / warning / critical / unknown | `#3DD68C` / `#F5A524` / `#FF6B5E` / `#8A939E` dashed | State, always paired with shape + word |
+| Type | Geist (headings, numerals, tabular), Geist Mono (resource names, namespaces, logs) | Replaces Inter + Space Grotesk |
+
+Iris ring: six arcs in a fixed order: Nodes, Apps, Workloads, Services, Storage, Certificates. A healthy arc
+is thin; a problem arc is thick, coloured, and carries its shape glyph. An unknown arc is dashed grey. The clock sits inside.
+
+## 3. Screens (all on the canvas)
+
+| Screen | v2 change |
+|---|---|
+| Glance · All clear | Iris ring with the clock inside, verdict, six domain tiles matching the ring order |
+| Glance · Needs you | Problem arcs light up; up to 3 incident cards; one Later line |
+| Glance · Night | Dim ring outline, dim clock; a critical wakes it |
+| Glance · Stale | Dashed ring, Unknown verdict, data age, retry countdown |
+| Glance · Portrait | Same content stacked |
+| Attention | Now / Later / Snoozed / History, grouped by domain; snooze + open inline |
+| Incident | Severity hero, **What changed before this** (from Changes), evidence chart, actions |
+| Action confirm | Bottom sheet with what will happen, target, cooldown and audit note |
+| Changes *(new)* | Timeline of Argo syncs, image bumps, restarts, Renovate merges and config changes, filterable by app |
+| Cluster | Nodes and apps overview with CPU/memory history |
+| Node | Conditions, allocation, workloads, events |
+| App | Resource map, pods, logs |
+| Services | Problems first, then slowest; *arr counters |
+| Storage *(new)* | Volumes: used, 7-day growth, writes/day, replicas, backup state; *Write churn* and *Filling up* flags |
+| Connect | First run: backend address + token, checked before saving. No QR codes |
+| Settings | Display, night, actions, notifications, plus **Backend health**: version, history size, writes today |
+| Widgets | Home-screen verdict widget and overview widget in the new identity |
+
+## 4. Backend additions
+
+1. `storage` collector: Longhorn volumes (size, actual size, robustness, replicas), 7-day growth from Prometheus, write throughput (`longhorn_volume_write_throughput`, or node disk write bytes per PVC), backup state.
+2. Chores: *Write churn* when writes/day > 20× volume size; *Filling up* when the 30-day forecast passes 90%.
+3. `changes` feed: Argo CD `status.history` (revision, time, images), container restarts, image tag changes seen on Deployments/StatefulSets, merged Renovate PRs (optional GitHub token, as for Dependabot). `GET /v1/changes?app=&since=`.
+4. Incident ↔ changes: an incident's detail lists changes to the same app or node in the 2 h before it fired.
+5. `GET /v1/self`: version, uptime, history records and bytes, writes today, last save.
+
+## 5. Phases
+
+| Phase | Scope | State |
+|---|---|---|
+| 0 | Write churn fix (journal, volatile fields, collection gap, atomic snoozes, hourly summary); scale back to 1; 24 h watch | PR #12 open |
+| 1 | Rename to Iris: label, icon, strings, widgets, docs, repo | In progress (repo renamed; app PR open) |
+| 2 | Theme tokens + Geist; Iris ring component | Not started |
+| 3 | Glance v2: all clear, needs you, night, stale, portrait | Not started |
+| 4 | Navigation rail, Attention, Incident, action sheet | Not started |
+| 5 | Cluster, Node, App, Services restyle | Not started |
+| 6 | Storage screen + collector + churn/filling chores | Not started |
+| 7 | Changes screen + feed + incident link | Not started |
+| 1b | Simple connect: address + token, verified before saving; QR pairing removed | Not started |
+| 8 | Settings with backend health, widgets | Not started |
+| 9 | 72 h soak on the Redmi Note 7, signed release | Not started (signing key still needed) |
+
+## Decisions
+
+- Name: Iris. The GitHub repo is renamed; the container image (`olympus-backend`) and Kubernetes names stay.
+- Connecting stays simple: type the backend address and the `API_TOKEN` once. No QR codes or pairing exchange.
+
+## Open decisions
+
+- Renovate merges in Changes need a GitHub token in the backend secret. Reuse the Dependabot one?
