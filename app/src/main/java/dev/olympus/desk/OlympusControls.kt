@@ -26,10 +26,11 @@ internal data class DeskPalette(
 )
 
 internal val DarkDesk = DeskPalette(
- Color(0xFF0A0C0F), Color(0xFF13171C), Color(0xFF1F262E),
- Color(0xFFE8EAED), Color(0xFF9AA3AD), Color(0xFF6FA8FF),
- Color(0xFF5268EF), Color(0xFFC7BFED), Color(0xFFF5A524), Color(0xFF3DD68C),
- Color(0xFF2A2010), Color(0xFFF5C26B), Color(0xFF1F262E), Color(0xFFFF6B5E), Color(0xFF232A32), Color(0xFF0A0C0F), Color(0xFFE8EAED)
+ // Iris tokens: graphite ground, iris violet for brand, selection and primary actions only.
+ Color(0xFF0B0D10), Color(0xFF14181D), Color(0xFF1B2027),
+ Color(0xFFECEEF1), Color(0xFF9BA3AE), Color(0xFF9D8CFF),
+ Color(0xFF7B6CF0), Color(0xFFC9BFFF), Color(0xFFF5A524), Color(0xFF3DD68C),
+ Color(0xFF2A2010), Color(0xFFF5C26B), Color(0xFF1F252D), Color(0xFFFF6B5E), Color(0xFF232931), Color(0xFF16112E), Color(0xFFECEEF1)
 )
 
 internal val LocalDeskPalette = staticCompositionLocalOf { DarkDesk }

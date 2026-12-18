@@ -90,7 +90,7 @@ is thin; a problem arc is thick, coloured, and carries its shape glyph. An unkno
 |---|---|---|
 | 0 | Write churn fix (journal, volatile fields, collection gap, atomic snoozes, hourly summary); scale back to 1; 24 h watch | PR #12 open |
 | 1 | Rename to Iris: label, icon, strings, widgets, docs, repo | In progress (repo renamed; app PR open) |
-| 2 | Theme tokens + Geist; Iris ring component | Not started |
+| 2 | Theme tokens + Geist; Iris ring component | Colours: PR open. Geist fonts and ring: not started |
 | 3 | Glance v2: all clear, needs you, night, stale, portrait | Not started |
 | 4 | Navigation rail, Attention, Incident, action sheet | Not started |
 | 5 | Cluster, Node, App, Services restyle | Not started |
