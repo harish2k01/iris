@@ -10,9 +10,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"os"
-	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -190,11 +187,13 @@ func (s *server) run(ctx context.Context) {
 		cancel()
 		s.live.publish(liveFrame{snapshot, events})
 		slog.Info("collection_complete", "collection_id", collectionID, "duration_ms", time.Since(start).Milliseconds(), "nodes", len(snapshot.Nodes), "apps", len(snapshot.Apps), "events", len(events), "partial", len(snapshot.Errors) > 0)
-		// Coalesce bursts of Kubernetes events before querying shared upstreams again.
+		// Every line of every Kubernetes watch wakes collection, so a busy cluster
+		// would collect (and query every upstream) every couple of seconds.
+		// Collections start at least collectionMinGap apart.
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(2 * time.Second):
+		case <-time.After(collectionPause(time.Since(start))):
 		}
 		select {
 		case <-ctx.Done():
@@ -249,38 +248,6 @@ func (s *server) watch(ctx context.Context, path string) {
 	}
 }
 
-func (s *server) loadHistory() {
-	if s.history == "" {
-		return
-	}
-	data, err := os.ReadFile(s.history)
-	if os.IsNotExist(err) {
-		return
-	}
-	if err != nil {
-		slog.Error("history_load_failed")
-		return
-	}
-	if json.Unmarshal(data, &s.events) != nil {
-		slog.Error("history_decode_failed")
-		s.events = []Event{}
-	}
-	for i := range s.events {
-		e := &s.events[i]
-		if e.State == "" {
-			e.State = "Activity"
-			if e.Source == "Kubernetes" {
-				e.State = "Observed"
-			}
-			if e.Source == "Prometheus" && strings.HasPrefix(e.ID, "{") {
-				e.ID = "alert:" + e.ID
-				e.Domain = "Prometheus"
-				e.State = "Unknown"
-				e.Evidence = "Legacy alert; awaiting a fresh observation"
-			}
-		}
-	}
-}
 func eventOrder(e Event) string {
 	if e.ResolvedAt != "" {
 		return e.ResolvedAt
@@ -296,38 +263,14 @@ type historyPolicy struct {
 	Persistent bool `json:"persistent"`
 }
 
-func (s *server) saveHistory() error {
-	if s.history == "" {
-		return nil
+const collectionMinGap = 10 * time.Second
+
+// collectionPause is how long to wait after a collection that took elapsed
+// before the next one may start: at least 2 s, and enough to keep starts
+// collectionMinGap apart.
+func collectionPause(elapsed time.Duration) time.Duration {
+	if wait := collectionMinGap - elapsed; wait > 2*time.Second {
+		return wait
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	cutoff := time.Now().Add(-historyRetentionDays * 24 * time.Hour)
-	sort.SliceStable(s.events, func(i, j int) bool {
-		ai := s.events[i].Domain != "" && s.events[i].State != "Resolved"
-		aj := s.events[j].Domain != "" && s.events[j].State != "Resolved"
-		if ai != aj {
-			return ai
-		}
-		return eventOrder(s.events[i]) > eventOrder(s.events[j])
-	})
-	kept := s.events[:0]
-	for _, event := range s.events {
-		stampValue := event.Time
-		if event.ResolvedAt != "" {
-			stampValue = event.ResolvedAt
-		}
-		stamp, _ := time.Parse(time.RFC3339, stampValue)
-		if (stamp.After(cutoff) || event.State == "Firing" || event.State == "Unknown" || event.State == "Pending") && len(kept) < historyRecordLimit && !(event.Source == "Test" && strings.HasPrefix(event.Title, "Olympus verification ")) {
-			kept = append(kept, event)
-		}
-	}
-	s.events = kept
-	data, _ := json.Marshal(kept)
-	tmp := s.history + ".tmp"
-	if os.MkdirAll(filepath.Dir(s.history), 0700) != nil || os.WriteFile(tmp, data, 0600) != nil || os.Rename(tmp, s.history) != nil {
-		slog.Error("history_save_failed")
-		return fmt.Errorf("history storage unavailable")
-	}
-	return nil
+	return 2 * time.Second
 }
