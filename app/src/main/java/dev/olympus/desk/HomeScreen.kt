@@ -139,7 +139,7 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
     }
    } else {
     Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
-     Text(if (tab == "Home") "Olympus" else tab, Modifier.weight(1f), color = Paper, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+     Text(if (tab == "Home") "Iris" else tab, Modifier.weight(1f), color = Paper, fontSize = 22.sp, fontWeight = FontWeight.Bold)
      ReferenceSettings { settings = true }
     }
     if (tab == "Home") Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -150,11 +150,11 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
   } else
   Row(Modifier.fillMaxWidth().height(44.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
    if(detail.isNotEmpty())TextButton(onClick={backDetail()},modifier=Modifier.size(40.dp),contentPadding=PaddingValues(0.dp)){LabGlyph("Back",Paper,23.dp)}else Box(Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF4A63EA)),contentAlignment=Alignment.Center){LabGlyph("Brand",Color.White,22.dp)}
-   Text(if(detail.isEmpty())if(tab=="Home")"Olympus"else tab else if(detail.startsWith("event:")&&selectedEvent?.id==detail.substringAfter(":"))incidentTitle(selectedEvent!!)else routeTitle(detail),fontSize=18.sp,fontWeight=FontWeight.SemiBold,color=Paper,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
+   Text(if(detail.isEmpty())if(tab=="Home")"Iris"else tab else if(detail.startsWith("event:")&&selectedEvent?.id==detail.substringAfter(":"))incidentTitle(selectedEvent!!)else routeTitle(detail),fontSize=18.sp,fontWeight=FontWeight.SemiBold,color=Paper,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
    if(detail.isEmpty())LiveStatus()
    Row{if(detail.isEmpty())IconButton(onClick={settings=true},modifier=Modifier.size(44.dp)){LabGlyph("Settings",Muted,21.dp)};Box{
     IconButton(onClick={menu=true},modifier=Modifier.size(44.dp).semantics { contentDescription = "More options" }){Text("•••",color=Muted)}
-    DeskPopup(menu,{menu=false},if(detail.isNotBlank())listOf("Copy reference" to {(context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Olympus resource",detail));message="Reference copied"})else listOf("Settings" to {settings=true}))
+    DeskPopup(menu,{menu=false},if(detail.isNotBlank())listOf("Copy reference" to {(context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Iris reference",detail));message="Reference copied"})else listOf("Settings" to {settings=true}))
    }}
   }
 
