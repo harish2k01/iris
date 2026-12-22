@@ -232,6 +232,10 @@ private suspend fun fetchHistory(context: android.content.Context, query: String
  return HistoricalFrame(json.getLong("start"),json.getLong("end"),json.getLong("step"),series)
 }
 
+/** "Dashed: 3 syncs, 1 restart" */
+internal fun markerNote(syncs: Int, restarts: Int): String = "Dashed: " + listOf(syncs to "sync", restarts to "restart").filter { it.first > 0 }
+ .joinToString(", ") { (count, name) -> "$count $name${if (count == 1) "" else "s"}" }
+
 /** A cluster metric at a glance: the current figure over its recent history. Opens the full chart. */
 @Composable internal fun TrendCard(metric: String, label: String, current: Float?, capacity: String, range: String, modifier: Modifier, open: () -> Unit) {
  val context = LocalContext.current
@@ -250,7 +254,7 @@ private suspend fun fetchHistory(context: android.content.Context, query: String
   failed -> if (frame == null) "History unavailable" else "History is out of date"
   frame == null -> "Loading history…"
   markers.isEmpty() -> "No syncs or restarts in this range"
-  else -> "${if (markers.first().sync) "Dashed: sync" else "Dashed: restart"} · ${markers.first().name}" + if (markers.size > 1) " +${markers.size - 1}" else ""
+  else -> markerNote(markers.count { it.sync }, markers.count { !it.sync })
  }
  TrendCardContent(label, current, capacity, note, series.firstOrNull { !it.unit.endsWith("-marker") }?.points.orEmpty(), frame?.let { Triple(it.start, it.end, it.step) },
   markers.map { it.time to it.sync }, modifier, open)

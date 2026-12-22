@@ -123,7 +123,30 @@ private val podSuffix = Regex("-[a-z0-9]{6,10}-[a-z0-9]{5}$")
 internal fun glanceTitle(event: LabEvent): String = when {
     event.title.startsWith("CrashLoopBackOff · ") -> event.title.substringAfter(" · ").replace(podSuffix, "") + " crash-looping"
     event.title == "KubePersistentVolumeFillingUp" -> "Volume filling up"
-    else -> incidentTitle(event)
+    event.id.startsWith("app:") && event.title.contains(" · ") -> argoTitle(event.title)
+    else -> plainAlertName(incidentTitle(event))
+}
+
+/** "firefly-mcp · Healthy / OutOfSync" says "firefly-mcp out of sync"; health matters more than sync. */
+private fun argoTitle(title: String): String {
+    val app = title.substringBefore(" · ")
+    val (health, sync) = title.substringAfter(" · ").split(" / ").let { it.first() to it.getOrElse(1) { "" } }
+    return when {
+        health.isNotBlank() && health != "Healthy" -> "$app ${health.lowercase()}"
+        sync == "OutOfSync" -> "$app out of sync"
+        else -> "$app needs a look"
+    }
+}
+
+private val alertName = Regex("[A-Z][A-Za-z0-9]+")
+private val alertWord = Regex("[A-Z0-9]+(?![a-z])|[A-Z][a-z0-9]+")
+
+/** Alert names are one CamelCase word: "ArgoCDAppOutOfSync" reads "Argo CD app out of sync". */
+internal fun plainAlertName(title: String): String {
+    if (!alertName.matches(title)) return title
+    val words = alertWord.findAll(title.removePrefix("Kube").ifEmpty { title }).map { it.value }.toList()
+    if (words.size < 2) return title
+    return words.mapIndexed { index, word -> if (index == 0 || word.length > 1 && word.all { it.isUpperCase() || it.isDigit() }) word else word.lowercase() }.joinToString(" ")
 }
 
 /** How many incident cards fit under the verdict in [height] dp; the rest are counted in "+N more". */
@@ -405,7 +428,7 @@ internal fun currentHealth(now: java.time.Instant): Map<LabDomain, DomainHealth>
         val age = LiveRepository.observedAt[signal]?.let { observationAgeSeconds(it, now) }
         LiveRepository.signals[signal] == true && classifyFreshness(age) != Freshness.Stale
     }.toSet()
-    val active = LiveRepository.active.filterNot { Snoozes.isSnoozed(it) }
+    val active = LiveRepository.active.filterNot { Snoozes.isSnoozed(it) || isSettling(it, now) }
     return domainHealth(LiveRepository.state.startsWith("Live"), confirmed,
         active.filter { it.state == "Firing" && !isInformational(it.kind) }, active.filter { it.state == "Unknown" })
 }
@@ -422,18 +445,8 @@ internal fun GlanceScreen(wide: Boolean, nightEnabled: Boolean, openIncident: (L
     val context = LocalContext.current
     val prefs = context.getSharedPreferences("home-v3", 0)
     val shift = if (prefs.getBoolean("burnIn", true)) ((now.minute % 5) - 2).dp else 0.dp
-    val wakeOnCritical = prefs.getBoolean("wakeOnCritical", true)
-    val night = nightEnabled && isNightHour(now.hour, prefs.getInt("nightStart", 23), prefs.getInt("nightEnd", 7)) && !(wakeOnCritical && state.verdict == Verdict.Critical)
+    val night = nightEnabled && isNightNow(prefs, now.hour, state.verdict)
     val instant = now.toInstant()
-    val activity = androidx.activity.compose.LocalActivity.current
-    // At night the panel drops to near-minimum backlight; a critical incident ends night mode and restores it.
-    val roomLux = if (prefs.getBoolean("followRoomLight", true) && !night) rememberRoomLux() else null
-    val brightness = if (night) 0.01f else roomLux?.let(::brightnessForLux) ?: -1f
-    DisposableEffect(brightness, activity) {
-        val window = activity?.window
-        window?.attributes = window?.attributes?.apply { screenBrightness = brightness }
-        onDispose { window?.attributes = window?.attributes?.apply { screenBrightness = -1f } }
-    }
     val clock = now.format(DateTimeFormatter.ofPattern("HH:mm"))
     val health = currentHealth(instant)
     if (night) {
@@ -463,33 +476,4 @@ internal fun GlanceScreen(wide: Boolean, nightEnabled: Boolean, openIncident: (L
         ),
         wide, shift, openIncident, openAttention
     )
-}
-
-/** Backlight for the room: dim in a dark room, system auto in a bright one. */
-internal fun brightnessForLux(lux: Float): Float = when {
-    lux < 5f -> 0.04f
-    lux < 50f -> 0.15f
-    lux < 300f -> 0.4f
-    else -> -1f
-}
-
-/** Ambient light in lux from the phone's light sensor, smoothed; null when the phone has none. */
-@Composable
-private fun rememberRoomLux(): Float? {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var lux by remember { mutableStateOf<Float?>(null) }
-    DisposableEffect(context) {
-        val manager = context.getSystemService(android.content.Context.SENSOR_SERVICE) as android.hardware.SensorManager
-        val sensor = manager.getDefaultSensor(android.hardware.Sensor.TYPE_LIGHT)
-        val listener = object : android.hardware.SensorEventListener {
-            override fun onSensorChanged(event: android.hardware.SensorEvent) {
-                val reading = event.values[0]
-                lux = lux?.let { it * 0.8f + reading * 0.2f } ?: reading
-            }
-            override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) {}
-        }
-        if (sensor != null) manager.registerListener(listener, sensor, android.hardware.SensorManager.SENSOR_DELAY_NORMAL)
-        onDispose { manager.unregisterListener(listener) }
-    }
-    return lux
 }

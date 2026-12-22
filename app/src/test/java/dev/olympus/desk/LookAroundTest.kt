@@ -10,7 +10,7 @@ import org.junit.Test
 class LookAroundTest {
     private fun node(name: String = "zeus", cpu: Float = 20f, memory: Float = 5f, ready: Boolean = true) =
         NodeMetric(name, "worker", 5, cpu, memory, 10f, ready = ready)
-    private fun incident(id: String, node: String = "", kind: String = "warning") = LabEvent("Prometheus", "t", "", kind, id = id, state = "Firing", node = node)
+    private fun incident(id: String, node: String = "", kind: String = "warning", title: String = "t") = LabEvent("Prometheus", title, "", kind, id = id, state = "Firing", node = node)
 
     @Test fun nodeHealthFollowsIncidentsReadinessAndLoad() {
         assertEquals(DomainHealth.Healthy, nodeHealth(node(), listOf(incident("alert:x", "apollo")), true))
@@ -21,6 +21,17 @@ class LookAroundTest {
         assertEquals(DomainHealth.Warning, nodeHealth(node(memory = 9f), emptyList(), true))
         assertEquals(DomainHealth.Critical, nodeHealth(node(ready = false), emptyList(), true))
         assertEquals(DomainHealth.Unknown, nodeHealth(node(), emptyList(), false))
+    }
+
+    @Test fun aNodeIsNotBlamedForAlertsItOnlyReported() {
+        val argo = incident("alert:x", "zeus", title = "ArgoCDAppOutOfSync")
+        assertEquals(DomainHealth.Healthy, nodeHealth(node(), listOf(argo), true))
+        assertEquals(1, nodeIncidents("zeus", listOf(argo, incident("alert:y", "zeus", title = "LonghornDiskFilling"))).size)
+    }
+
+    @Test fun chartNotesCountWhatIsMarked() {
+        assertEquals("Dashed: 3 syncs, 1 restart", markerNote(3, 1))
+        assertEquals("Dashed: 1 sync", markerNote(1, 0))
     }
 
     @Test fun conditionsReadAsPlainWords() {

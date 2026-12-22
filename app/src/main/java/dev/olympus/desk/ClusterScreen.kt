@@ -38,9 +38,17 @@ internal fun clusterSubtitle(nodes: List<NodeMetric>): String = if (nodes.isEmpt
 
 internal fun nodeMemory(node: NodeMetric): Float? = if (node.available && node.memoryTotalGiB > 0) node.memoryUsedGiB / node.memoryTotalGiB * 100 else null
 
+/**
+ * Incidents that are about a node or what runs on it. An application alert names the node of the pod that
+ * reported it, which says nothing about that node.
+ */
+internal fun nodeIncidents(name: String, incidents: List<LabEvent>): List<LabEvent> = incidents.filter {
+ it.id == "node:$name" || it.id.startsWith("node:$name:") || (it.node == name && domainOf(it) in setOf(LabDomain.Nodes, LabDomain.Workloads, LabDomain.Storage))
+}
+
 /** A node is as bad as its worst incident; otherwise amber only when it is close to full. */
 internal fun nodeHealth(node: NodeMetric, incidents: List<LabEvent>, live: Boolean): DomainHealth {
- val own = incidents.filter { it.node == node.name || it.id == "node:${node.name}" || it.id.startsWith("node:${node.name}:") }
+ val own = nodeIncidents(node.name, incidents)
  return when {
   !live -> DomainHealth.Unknown
   !node.ready || own.any { it.kind.equals("critical", true) } -> DomainHealth.Critical
@@ -72,7 +80,7 @@ internal fun ClusterContent(
   if (model.nodes.isEmpty()) Text("Node readings unavailable", color = DeskColors.muted, fontSize = 14.sp)
   model.nodes.chunked(if (wide) 4 else 2).forEach { row ->
    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-    row.forEach { NodeCard(it, nodeHealth(it, model.incidents, model.live), model.incidents.count { event -> event.node == it.name }, Modifier.weight(1f)) { openNode(it.name) } }
+    row.forEach { NodeCard(it, nodeHealth(it, model.incidents, model.live), nodeIncidents(it.name, model.incidents).size, Modifier.weight(1f)) { openNode(it.name) } }
     repeat((if (wide) 4 else 2) - row.size) { Spacer(Modifier.weight(1f)) }
    }
   }

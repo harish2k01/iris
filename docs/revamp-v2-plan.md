@@ -98,7 +98,22 @@ is thin; a problem arc is thick, coloured, and carries its shape glyph. An unkno
 | 7 | Changes screen + feed + incident link | Done (#23), backend deployed |
 | 1b | Simple connect: address + token, verified before saving; QR pairing removed | Done (#14) |
 | 8 | Settings with backend health, widgets | Done (#25), backend deployed |
+| 8b | Fixes from the first run on the phone: brightness rules, plain alert names, settling time for deploys, Back returns to the glance | PR open |
 | 9 | 72 h soak on the Redmi Note 7, signed release | Not started (signing key still needed) |
+
+## Brightness rules
+
+Strongest first. Iris sets only its own window; other apps keep the phone's brightness.
+
+| When | Brightness |
+|---|---|
+| Glance during the night hours | 1% |
+| Critical incident | at least 60%, and it ends the night view |
+| Any screen other than the glance | at least 30%, so it stays readable |
+| Something needs you | the room's level + 10% |
+| Otherwise | follows the room: 10% in the dark, 35% at 50 lux, 60% at 300, 100% from 3,000 |
+
+Settings offers Dimmer, Normal and Brighter, or leaving it to the phone.
 
 ## Decisions
 
