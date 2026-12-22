@@ -71,7 +71,6 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
 @Composable internal fun HomeApp(notificationId:String="",notificationNonce:Long=0){
  val context=LocalContext.current
  val wide=wideWindow()
- val compactHeader=!wide&&androidx.compose.ui.platform.LocalDensity.current.fontScale>1.15f
  val prefs=remember{context.getSharedPreferences("home-v3",0)}
  var tab by rememberSaveable{mutableStateOf("Home")}
  var servicesSection by rememberSaveable{mutableStateOf("Monitors")}
@@ -90,14 +89,12 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
  BackHandler(detail.isNotEmpty()){backDetail()}
  CompositionLocalProvider(LocalReducedMotion provides reducedMotion,LocalShowTests provides showTests){
  var lastInteraction by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
- val dockAutoHide = wide && !settings && detail.isEmpty()
- var dockVisible by remember { mutableStateOf(true) }
  var touchInProgress by remember { mutableStateOf(false) }
- LaunchedEffect(dockAutoHide, lastInteraction, touchInProgress) {
-  dockVisible = true
-  if (dockAutoHide && !touchInProgress) {
-   delay(4_000L)
-   dockVisible = false
+ // Left alone, the phone goes back to being a display: the glance shifts against burn-in, these screens don't.
+ LaunchedEffect(tab, detail, settings, lastInteraction, touchInProgress) {
+  if ((tab != "Home" || detail.isNotEmpty()) && !settings && !touchInProgress) {
+   delay(RETURN_TO_GLANCE_MS)
+   tab = "Home"; detail = ""; detailHistory = arrayListOf()
   }
  }
  if (tab == "Home" && detail.isEmpty() && !settings) {
@@ -109,8 +106,8 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
   )
   return@CompositionLocalProvider
  }
- Surface(color=Ink,modifier=Modifier.fillMaxSize().pointerInput(wide) {
-  if (wide) awaitPointerEventScope {
+ Surface(color=Ink,modifier=Modifier.fillMaxSize().pointerInput(Unit) {
+  awaitPointerEventScope {
    while (true) {
     val event = awaitPointerEvent(PointerEventPass.Initial)
     val pressed = event.changes.any { it.pressed }
@@ -120,62 +117,41 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
   }
  }) {
  Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)){
- val destinations = listOf("Home" to "NavHome", "Cluster" to "NavCluster", "Services" to "NavServices", "Attention" to "NavInbox")
- val navigate: (String) -> Unit = {
-  tab=it
-  detail=""
-  detailHistory=arrayListOf()
+ val waiting = currentVerdict().incidents.size
+ val navigate: (Destination) -> Unit = { destination ->
+  if (destination == Destination.Settings) settings = true
+  else { tab = destination.tab; detail = ""; detailHistory = arrayListOf() }
  }
+ val incident = if (detail.startsWith("event:")) selectedEvent?.takeIf { it.id == detail.substringAfter(":") } else null
+ val more: @Composable () -> Unit = {
+  Box {
+   IconButton(onClick = { menu = true }, modifier = Modifier.size(44.dp).semantics { contentDescription = "More options" }) { Text("•••", color = Muted) }
+   DeskPopup(menu, { menu = false }, listOf("Copy reference" to { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Iris reference", detail)); message = "Reference copied" }))
+  }
+ }
+ if (wide) IrisRail(tab, waiting, navigate)
  Column(Modifier.weight(1f).fillMaxHeight()){
- Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp)) {
-  if (wide && tab == "Attention" && (detail.isEmpty() || detail.startsWith("event:"))) {
-   Spacer(Modifier.height(12.dp))
-  } else if (detail.isEmpty()) {
-   if (wide && tab == "Home") {
-    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-     LiveStatus()
-     Box(Modifier.weight(1f).padding(start = 8.dp)) { HomeSourceStatus() }
-     ReferenceSettings { settings = true }
-    }
-   } else {
-    Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
-     Text(if (tab == "Home") "Iris" else tab, Modifier.weight(1f), color = Paper, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-     ReferenceSettings { settings = true }
-    }
-    if (tab == "Home") Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-     LiveStatus()
-     Box(Modifier.weight(1f).padding(start = 8.dp)) { HomeSourceStatus() }
-    }
+ Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (wide) 24.dp else 14.dp)) {
+  if (incident != null) IncidentHeader(incident, wide, { backDetail() }, more)
+  else if (detail.isEmpty()) {
+   if (tab != "Attention") Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(if (tab == "Home") "Iris" else tab, Modifier.weight(1f), color = Paper, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+    val connection = LiveRepository.state
+    Text(if (connection.startsWith("Live")) "Live" else connection, color = Muted, fontSize = 13.sp)
    }
-  } else
-  Row(Modifier.fillMaxWidth().height(44.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-   if(detail.isNotEmpty())TextButton(onClick={backDetail()},modifier=Modifier.size(40.dp),contentPadding=PaddingValues(0.dp)){LabGlyph("Back",Paper,23.dp)}else Box(Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF4A63EA)),contentAlignment=Alignment.Center){LabGlyph("Brand",Color.White,22.dp)}
-   Text(if(detail.isEmpty())if(tab=="Home")"Iris"else tab else if(detail.startsWith("event:")&&selectedEvent?.id==detail.substringAfter(":"))incidentTitle(selectedEvent!!)else routeTitle(detail),fontSize=18.sp,fontWeight=FontWeight.SemiBold,color=Paper,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
-   if(detail.isEmpty())LiveStatus()
-   Row{if(detail.isEmpty())IconButton(onClick={settings=true},modifier=Modifier.size(44.dp)){LabGlyph("Settings",Muted,21.dp)};Box{
-    IconButton(onClick={menu=true},modifier=Modifier.size(44.dp).semantics { contentDescription = "More options" }){Text("•••",color=Muted)}
-    DeskPopup(menu,{menu=false},if(detail.isNotBlank())listOf("Copy reference" to {(context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Iris reference",detail));message="Reference copied"})else listOf("Settings" to {settings=true}))
-   }}
+  } else Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+   Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Card).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Back") { backDetail() }, contentAlignment = Alignment.Center) { LabGlyph("Back", Paper, 20.dp) }
+   Text(routeTitle(detail), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = Paper, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+   more()
   }
 
   if(message.isNotEmpty()){Text(message,color=Mint,fontSize=12.sp);LaunchedEffect(message){delay(2200);message=""}}
   BoxWithConstraints(Modifier.weight(1f)){val viewport=maxHeight
-  AnimatedContent(targetState=if(wide&&tab=="Attention"&&detail.startsWith("event:"))"Attention" else detail.ifEmpty{tab},modifier=Modifier.fillMaxSize(),transitionSpec={if(reducedMotion)EnterTransition.None togetherWith ExitTransition.None else fadeIn(tween(180)) togetherWith fadeOut(tween(120))},label="page"){page->
-   if(wide&&tab=="Attention"&&(page=="Attention"||page.startsWith("event:"))){
-    Row(Modifier.fillMaxSize().padding(bottom = 12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-     Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(Card).verticalScroll(rememberScrollState()).padding(14.dp)){
-      AttentionScreen(deskPane = true){selectedEvent=it;detail="event:${it.id}"}
-     }
-     Column(Modifier.weight(1.5f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(Card).padding(14.dp)){
-      val event = selectedEvent?.takeIf { detail == "event:${it.id}" } ?: currentVerdict().incidents.firstOrNull()
-      val eventId = if (detail.startsWith("event:")) detail.substringAfter(":") else event?.id
-      if(eventId == null) DeskEmpty("Select an incident","Its timeline and related resources will appear here.")
-      else EventRoute(eventId,event,{selectedEvent=it},deskPane = true){target->
-       detailHistory=ArrayList(detailHistory+detail)
-       detail=target
-      }
-     }
-    }
+  AnimatedContent(targetState=detail.ifEmpty{tab},modifier=Modifier.fillMaxSize(),transitionSpec={if(reducedMotion)EnterTransition.None togetherWith ExitTransition.None else fadeIn(tween(180)) togetherWith fadeOut(tween(120))},label="page"){page->
+   // These two scroll inside themselves, so their header and actions stay put.
+   if (page == "Attention") AttentionScreen { selectedEvent = it; detail = "event:${it.id}" }
+   else if (page.startsWith("event:")) Column(Modifier.fillMaxSize()) {
+    EventRoute(page.substringAfter(":"), selectedEvent, { selectedEvent = it }) { target -> detailHistory = ArrayList(detailHistory + detail); detail = target }
    }else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom=8.dp)){
     when{
      page.startsWith("cluster-history:") -> {
@@ -189,13 +165,11 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
      page.startsWith("integration:")->IntegrationDetailScreen(page.removePrefix("integration:")){target->detailHistory=ArrayList(detailHistory+detail);detail=target}
      page.startsWith("node:")->NodeDetailScreen(page.substringAfter(":")){target->detailHistory=ArrayList(detailHistory+detail);detail=target}
      page.startsWith("app:")->ApplicationScreen(page.substringAfter(":")){target->detailHistory=ArrayList(detailHistory+detail);detail=target}
-     page.startsWith("event:")->EventRoute(page.substringAfter(":"),selectedEvent,{selectedEvent=it}){target->detailHistory=ArrayList(detailHistory+detail);detail=target}
      page=="Cluster"->ClusterOverview(
       openHistory = { metric, range -> detail = "cluster-history:$metric@$range" },
       openNode = { detail = "node:$it" }
      )
      page=="Services"->{ServicesSummary();ServicesTabs(if (servicesSection == "Monitors") "Monitors" else "Integrations") { servicesSection = it };if(servicesSection=="Monitors")MonitorScreen{detail="monitor:$it"}else IntegrationDirectory(openArgo={detail="Apps"}){detail="integration:$it"}}
-     page=="Attention"->AttentionScreen{selectedEvent=it;detail="event:${it.id}"}
      page=="Nodes"->Nodes{detail="node:$it"}
      page=="Events"->NotificationInbox{selectedEvent=it;detail="event:${it.id}"}
      page=="Apps"->Apps{detail="app:$it"}
@@ -209,41 +183,7 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
 
 
  }
- if (wide && (!dockAutoHide || dockVisible)) {
-  Row(
-   Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp)
-    .clip(RoundedCornerShape(24.dp)).background(Card).padding(3.dp),
-   horizontalArrangement = Arrangement.spacedBy(4.dp)
-  ) {
-   destinations.forEach { (destination, icon) ->
-    val selected = tab == destination
-    val tint = if (selected) DeskColors.onSelected else Muted
-    Row(
-     Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(20.dp))
-      .background(if (selected) DeskColors.selected else Color.Transparent)
-      .selectable(selected = selected, role = androidx.compose.ui.semantics.Role.Tab, onClick = { navigate(destination) })
-      .semantics { contentDescription = destination }.padding(horizontal = 12.dp),
-     verticalAlignment = Alignment.CenterVertically,
-     horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-     LabGlyph(icon, tint, 18.dp, decorative = true)
-     Text(destination, color = tint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-    }
-   }
-  }
- } else if (wide) {
-  Spacer(Modifier.height(56.dp))
- } else NavigationBar(containerColor = Card) {
-  destinations.forEach { (destination, icon) ->
-   NavigationBarItem(
-    selected=tab==destination,
-    modifier = Modifier.semantics { contentDescription = destination },
-    onClick={navigate(destination)},
-    icon={LabGlyph(icon,if(tab==destination)DeskColors.onSelected else Muted,22.dp, decorative = true)},
-    label={Text(destination,color=if(tab==destination)Paper else Muted)}
-   )
-  }
- }
+ if (!wide) IrisBottomBar(tab, waiting, navigate)
  }
  }
  }
@@ -252,54 +192,6 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
   {reducedMotion=it},{keepAwake=it},{showTests=it},
   {settings=false;detail="Monitors"},{settings=false})
 
-}
-
-@Composable private fun LiveStatus() {
- val state = LiveRepository.state
- val connected = state.startsWith("Live")
- val age = snapshotAge()
- val label = when {
-  connected && age != null -> "Live · $age"
-  connected -> "Live"
-  else -> state
- }
- Row(Modifier.clip(RoundedCornerShape(16.dp)).background(DeskColors.raised).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-  VerdictMark(if (connected) Verdict.Calm else Verdict.Unknown)
-  Text(label, color = Paper, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 104.dp))
- }
-}
-
-private fun snapshotAge(): String? {
- val stamp = runCatching { Instant.parse(LiveRepository.time) }.getOrNull() ?: return null
- val seconds = (Instant.now().epochSecond - stamp.epochSecond).coerceAtLeast(0)
- return if (seconds < 60) "$seconds s" else "${seconds / 60} min"
-}
-
-@Composable private fun HomeSourceStatus() {
- if (!LiveRepository.state.startsWith("Live")) return
- val now = Instant.now()
- val stale = LiveRepository.observedAt.mapNotNull { (source, stamp) ->
-  val age = observationAgeSeconds(stamp, now)
-  if (age != null && classifyFreshness(age) == Freshness.Stale) "$source · ${formatObservationAge(age)} old" else null
- }
- val unavailable = stale + LiveRepository.signals.filterValues { !it }.keys.map { "$it unavailable" } +
-  LiveRepository.integrations.filter { it.error.isNotBlank() }.map { "${it.name} integration degraded" }
- if (unavailable.isEmpty()) return
- Row(
-  Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp),
-  horizontalArrangement = Arrangement.spacedBy(6.dp)
- ) {
-  unavailable.forEach { source ->
-   Row(
-    Modifier.clip(RoundedCornerShape(16.dp)).background(DeskColors.raised).padding(horizontal = 8.dp, vertical = 4.dp),
-    horizontalArrangement = Arrangement.spacedBy(5.dp),
-    verticalAlignment = Alignment.CenterVertically
-   ) {
-    VerdictMark(Verdict.Unknown)
-    Text(source, color = Muted, fontSize = 11.sp)
-   }
-  }
- }
 }
 
 @Composable internal fun Spark(values:List<Float>,color:Color,percent:Boolean=false){if(values.size<2){Text("Collecting trend…",color=Muted,fontSize=10.sp);return};Canvas(Modifier.fillMaxWidth().height(24.dp)){val low=0f;val range=if(percent)100f else values.max().coerceAtLeast(.1f);val path=Path();values.forEachIndexed{i,value->val x=i.toFloat()/(values.size-1)*size.width;val y=size.height-(value.coerceIn(0f,range)-low)/range*(size.height-4)-2;if(i==0)path.moveTo(x,y)else path.lineTo(x,y)};drawPath(path,color,style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))}}
@@ -401,11 +293,4 @@ private fun routeTitle(route:String):String=when {
  else->route.substringAfter(":")
 }
 
-@Composable
-private fun ReferenceSettings(open: () -> Unit) {
- IconButton(onClick = open, modifier = Modifier.size(44.dp).semantics { contentDescription = "Settings" }
-  .clip(RoundedCornerShape(22.dp)).background(Card)) {
-  LabGlyph("Sliders", Paper, 22.dp, decorative = true)
- }
-}
-
+private const val RETURN_TO_GLANCE_MS = 5 * 60_000L

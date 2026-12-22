@@ -15,7 +15,8 @@ Design canvas (all screens): https://claude.ai/artifact/CCCRNeenwimTcfMFzc8ZVs Â
 ## Walk-up screens
 
 - **Attention:** Now (firing, not snoozed), Later (certificates, full volumes, Talos upgrades, Dependabot PRs), Snoozed and History.
-- **Incident:** timeline, related resources, logs, Snooze 1 h / 8 h and, when the backend allows actions, Restart for the owning deployment or statefulset (always confirmed).
+- **Incident:** facts, the Argo CD sync that came shortly before, timeline and evidence, with the actions beside them: logs, snooze 1 h / 8 h and, when the backend allows actions, restart, delete pod and sync. Each write asks first and says what it won't fix.
+- **Navigation:** a rail in landscape, a bottom bar in portrait. After five minutes without a touch the phone returns to the glance.
 - **Cluster:** restarts and chores, CPU/memory history, nodes and Argo CD applications.
 - **Services:** monitors with problems first, then slowest; Sonarr, Radarr and Prowlarr counters.
 
