@@ -20,6 +20,7 @@ Design canvas (all screens): https://claude.ai/artifact/CCCRNeenwimTcfMFzc8ZVs Â
 - **Cluster:** CPU and memory history with syncs and restarts marked, a card per node, the Argo CD summary (opens all apps), and upkeep. A node opens its conditions, allocations and pods, problems first. An app opens its resources beside the logs of its worst pod.
 - **Services:** monitors with problems first, then slowest (amber above 500 ms), then a card per media tool.
 - **Storage:** every Longhorn volume with its use, 7-day growth, writes per day and state, problems first. Heavy writes and volumes about to fill wait in Later.
+- **Changes:** the last 7 days of Argo CD syncs, rollouts and container restarts, by day, with chart and image versions and a link to the commit. An incident shows what changed near it in the two hours before.
 
 ## Boundaries
 

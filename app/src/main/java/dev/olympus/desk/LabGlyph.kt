@@ -30,6 +30,7 @@ import kotlin.math.*
     listOf(9f, 15f).forEach { y -> drawArc(color, 0f, 180f, false, Offset(5*u, y*u), oval, style = Stroke(stroke, cap = StrokeCap.Round)) }
     line(5f, 6f, 5f, 18f); line(19f, 6f, 19f, 18f)
    }
+   "Changes" -> { line(12f, 3f, 12f, 8.5f); line(12f, 15.5f, 12f, 21f); drawCircle(color, 3.5f*u, Offset(12*u, 12*u), style = Stroke(stroke)) }
    "Sliders" -> {
     line(4f, 7f, 20f, 7f); line(16f, 5f, 16f, 9f)
     line(4f, 17f, 20f, 17f); line(8f, 15f, 8f, 19f)

@@ -114,6 +114,7 @@ type server struct {
 	events                                  []Event
 	historyStore                            historyStore
 	volumes                                 storageCache
+	changeLog                               changeCache
 	integrations                            []IntegrationConfig
 	podNodes                                map[string]string
 	podCPULimits                            map[string]string
@@ -558,6 +559,7 @@ func main() {
  mux.HandleFunc("/v1/snoozes", s.snoozeEndpoint)
 	mux.HandleFunc("/v1/", s.api)
 	mux.HandleFunc("/v1/storage", s.storageEndpoint)
+	mux.HandleFunc("/v1/changes", s.changesEndpoint)
 	mux.HandleFunc("/hooks/", s.webhook)
 	slog.Info("server_started", "port", 8080, "history_enabled", s.history != "")
 	if err := (&http.Server{Addr: ":8080", Handler: accessLog(mux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}).ListenAndServe(); err != nil {

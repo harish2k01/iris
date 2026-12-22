@@ -205,29 +205,42 @@ private fun eventMessage(event: LabEvent): String {
 @Composable internal fun IncidentDetail(event: LabEvent, open: (String) -> Unit) {
  val app = appFor(event, LiveRepository.services)
  val related = LiveRepository.events.filter { it.id != event.id && it.source == event.source }.take(8)
- IncidentContent(event, app, related, wideWindow(), open) { IncidentActions(event, app, open) }
+ val context = LocalContext.current
+ var changes by remember(event.id, event.time) { mutableStateOf<ChangeReport?>(null) }
+ LaunchedEffect(event.id, event.time) {
+  val start = runCatching { Instant.parse(event.time) }.getOrNull() ?: return@LaunchedEffect
+  fun encoded(value: Instant) = java.net.URLEncoder.encode(value.toString(), "UTF-8")
+  // Without an answer the card falls back to the last Argo CD sync, which every snapshot carries.
+  changes = try { fetchChanges(context, "?since=${encoded(start.minus(leadUpWindow))}&until=${encoded(start)}") } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+ }
+ IncidentContent(event, app, related, wideWindow(), open, changes) { IncidentActions(event, app, open) }
 }
 
 /** Landscape keeps the actions beside the evidence; portrait puts them straight under the facts. */
-@Composable internal fun IncidentContent(event: LabEvent, app: ServiceState?, related: List<LabEvent>, wide: Boolean, open: (String) -> Unit, actions: @Composable () -> Unit) {
+@Composable internal fun IncidentContent(event: LabEvent, app: ServiceState?, related: List<LabEvent>, wide: Boolean, open: (String) -> Unit, changes: ChangeReport? = null, actions: @Composable () -> Unit) {
+ val lead = changes?.let { leadUp(event, app?.name, it.changes) }
+ @Composable fun before() {
+  if (changes == null || lead == null) SyncBefore(event, app, open)
+  else LeadUpCard(lead, Instant.parse(event.time), changes.partial, { open("app:$it") }) { open("changes") }
+ }
  val gap = Arrangement.spacedBy(12.dp)
  @Composable fun suggestion() {
-  val after = minutesAfterSync(event, app)
+  val synced = lead?.near?.any { it.kind != "restart" && app != null && it.app == app.name } ?: (minutesAfterSync(event, app) != null)
   val text = event.nextStep.ifBlank {
-   if (event.state == "Firing" && after != null) "This started soon after a sync. Check the logs; if it keeps failing, revert that change in Git." else ""
+   if (event.state == "Firing" && synced) "This started soon after a change here. Check the logs; if it keeps failing, revert it in Git." else ""
   }
   if (text.isNotBlank()) Text(text, Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF1A1631)).padding(horizontal = 14.dp, vertical = 12.dp),
    color = Color(0xFFDCD6FF), fontSize = 14.sp, lineHeight = 20.sp)
  }
  if (wide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
   Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 14.dp), verticalArrangement = gap) {
-   IncidentFacts(event); SyncBefore(event, app, open); IncidentEvidence(event, related)
+   IncidentFacts(event); before(); IncidentEvidence(event, related)
   }
   Column(Modifier.width(256.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
    suggestion(); actions(); IncidentLinks(event, app, open)
   }
  } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 14.dp), verticalArrangement = gap) {
-  IncidentFacts(event); SyncBefore(event, app, open); suggestion()
+  IncidentFacts(event); before(); suggestion()
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { actions(); IncidentLinks(event, app, open) }
   IncidentEvidence(event, related)
  }
