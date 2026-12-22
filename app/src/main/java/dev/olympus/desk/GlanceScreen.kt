@@ -44,12 +44,12 @@ internal val SpaceGrotesk = androidx.compose.ui.text.font.FontFamily(
 )
 
 internal object Glance {
-    val ground = Color(0xFF0A0C0F)
-    val surface = Color(0xFF13171C)
-    val line = Color(0xFF1E242B)
-    val text = Color(0xFFE8EAED)
-    val muted = Color(0xFF9AA3AD)
-    val faint = Color(0xFF5D6670)
+    val ground = Color(0xFF0B0D10)
+    val surface = Color(0xFF14181D)
+    val line = Color(0xFF20262E)
+    val text = Color(0xFFECEEF1)
+    val muted = Color(0xFF9BA3AE)
+    val faint = Color(0xFF6E7783)
     val ok = Color(0xFF3DD68C)
     val warn = Color(0xFFF5A524)
     val warnText = Color(0xFFF5C26B)
@@ -59,7 +59,8 @@ internal object Glance {
     val critText = Color(0xFFFF8A7E)
     val critSurface = Color(0xFF2A1412)
     val unknown = Color(0xFFC4CAD1)
-    val night = Color(0xFF7C8189)
+    val night = Color(0xFF6A717B)
+    val iris = Color(0xFF9D8CFF)
 }
 
 /** Night window: the glance drops to a dim clock between these hours. */
