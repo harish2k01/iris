@@ -101,7 +101,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: api
-          image: ghcr.io/harish2k01/olympus-backend:3e9fdf5777f310099a8bc3adc7ab0640206ca75a
+          image: ghcr.io/harish2k01/olympus-backend:6ed1269180c0c715d6d26961d15b5de5abd065b6
           ports: [{name: http, containerPort: 8080}]
           envFrom:
             - secretRef: {name: olympus-auth}

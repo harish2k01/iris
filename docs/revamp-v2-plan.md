@@ -95,7 +95,7 @@ is thin; a problem arc is thick, coloured, and carries its shape glyph. An unkno
 | 4 | Navigation rail, Attention, Incident, action sheet | Done (#19). Storage and Changes join the rail in phases 6 and 7 |
 | 5 | Cluster, Node, App, Services restyle | Done (#20) |
 | 6 | Storage screen + collector + churn/filling chores | Done (#21), backend deployed. PrometheusRule in homelab-ops still to do |
-| 7 | Changes screen + feed + incident link | PR open; needs a backend deploy |
+| 7 | Changes screen + feed + incident link | Done (#23), backend deployed |
 | 1b | Simple connect: address + token, verified before saving; QR pairing removed | Done (#14) |
 | 8 | Settings with backend health, widgets | Not started |
 | 9 | 72 h soak on the Redmi Note 7, signed release | Not started (signing key still needed) |
