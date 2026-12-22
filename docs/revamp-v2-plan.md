@@ -99,7 +99,7 @@ is thin; a problem arc is thick, coloured, and carries its shape glyph. An unkno
 | 1b | Simple connect: address + token, verified before saving; QR pairing removed | Done (#14) |
 | 8 | Settings with backend health, widgets | Done (#25), backend deployed |
 | 8b | Fixes from the first run on the phone: brightness rules, plain alert names, settling time for deploys, Back returns to the glance | Merged (#27) |
-| 8c | Small Iris: Glance, Problem and Settings only. Cluster, Services, Storage and Changes keep feeding the ring but lose their screens; logs and charts become links | Designed on the canvas (page v3), waiting for approval |
+| 8c | Small Iris: Glance, Problem, Cluster and Settings, no side rail. Cluster opens from the ring and holds nodes (CPU, memory, pods) and services; a node opens its charts. Storage and Changes keep feeding the ring but lose their screens; logs become links. Needs per-node CPU and memory history (1, 6 and 24 h) from the backend | Designed on the canvas (page v3), waiting for approval |
 | 9 | 72 h soak on the Redmi Note 7, signed release | Not started (signing key still needed) |
 
 ## Brightness rules
