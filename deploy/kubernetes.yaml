@@ -85,9 +85,7 @@ metadata:
   name: olympus-backend
   namespace: olympus
 spec:
-  # Off until the history write churn is fixed: it writes heavily to the SSD.
-  # Set back to 1 to run it.
-  replicas: 0
+  replicas: 1
   strategy: {type: Recreate}
   selector:
     matchLabels: {app: olympus-backend}
@@ -103,7 +101,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: api
-          image: ghcr.io/harish2k01/olympus-backend:185a80b05ce5828e884c9f7964eb4411bf26e61f
+          image: ghcr.io/harish2k01/olympus-backend:afbc3b8ebd799a43255619fbfb35e4dde277c658
           ports: [{name: http, containerPort: 8080}]
           envFrom:
             - secretRef: {name: olympus-auth}
