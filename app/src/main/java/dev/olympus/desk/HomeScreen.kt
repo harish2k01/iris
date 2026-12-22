@@ -138,6 +138,7 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
     val subtitle = when (tab) {
      "Cluster" -> clusterSubtitle(LiveRepository.nodes)
      "Services" -> LiveRepository.monitorsUp?.let { up -> "$up of ${LiveRepository.monitorsTotal ?: "—"} up" }.orEmpty()
+     "Storage" -> storageSubtitle(LiveRepository.storagePool)
      else -> ""
     }
     Text(subtitle, Modifier.weight(1f).padding(horizontal = 12.dp), color = Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -175,6 +176,7 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
       openNode = { detail = "node:$it" },
       openApps = { detail = "Apps" }
      )
+     page=="Storage"->StorageScreen{namespace,pod->detail="pod:$namespace/$pod@"}
      page=="Services"->ServicesScreen(openMonitor={detail="monitor:$it"},openIntegration={detail="integration:$it"})
      page=="Events"->NotificationInbox{selectedEvent=it;detail="event:${it.id}"}
      page=="Apps"->Apps{detailHistory=ArrayList(detailHistory+detail);detail="app:$it"}

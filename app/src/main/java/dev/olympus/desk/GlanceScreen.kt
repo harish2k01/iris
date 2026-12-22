@@ -374,6 +374,7 @@ private fun domainFigures(now: java.time.Instant): List<DomainFigure> {
     val nodes = LiveRepository.nodes
     val apps = LiveRepository.services
     val volumes = LiveRepository.backupVolumes
+    val pool = LiveRepository.storagePool
     val filling = LiveRepository.later.count { it.kind == "volume" }
     val days = LiveRepository.certificates?.let { daysUntil(it.nextExpiry, now) }
     return listOf(
@@ -382,6 +383,7 @@ private fun domainFigures(now: java.time.Instant): List<DomainFigure> {
         DomainFigure(LabDomain.Workloads, LiveRepository.restarts24h?.toString(), if (LiveRepository.restarts24h == 1) " restart" else " restarts"),
         DomainFigure(LabDomain.Services, LiveRepository.monitorsUp?.toString(), "/${LiveRepository.monitorsTotal ?: "—"}"),
         if (filling > 0) DomainFigure(LabDomain.Storage, filling.toString(), " filling")
+        else if (pool != null) DomainFigure(LabDomain.Storage, pool.percent.toString(), "% used")
         else DomainFigure(LabDomain.Storage, volumes?.toString(), if (volumes == 1) " volume" else " volumes"),
         DomainFigure(LabDomain.Certificates, days?.toString(), if (days == 1L) " day" else " days")
     )

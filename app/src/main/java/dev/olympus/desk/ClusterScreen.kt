@@ -54,7 +54,7 @@ internal fun nodeHealth(node: NodeMetric, incidents: List<LabEvent>, live: Boole
 internal fun ClusterOverview(openHistory: (String, String) -> Unit, openNode: (String) -> Unit, openApps: () -> Unit) {
  var range by rememberSaveable { mutableStateOf("24h") }
  val model = ClusterModel(LiveRepository.nodes, LiveRepository.services, currentVerdict().incidents, LiveRepository.state.startsWith("Live"),
-  LiveRepository.restarts24h, LiveRepository.certificates, LiveRepository.later.filter { it.kind in setOf("certificate", "volume", "upgrade") })
+  LiveRepository.restarts24h, LiveRepository.certificates, LiveRepository.later.filter { it.kind in setOf("certificate", "volume", "churn", "upgrade") })
  val memory = LiveRepository.usedMemory?.let { used -> LiveRepository.totalMemory?.let { String.format(java.util.Locale.US, "%.1f of %.1f GiB", used, it) } } ?: "of memory"
  ClusterContent(model, wideWindow(), range, { range = it }, openNode, openApps) { modifier ->
   TrendCard("cpu", "CPU", LiveRepository.cpuPercent, "of ${LiveRepository.totalCores} cores", range, modifier) { openHistory("cpu", range) }

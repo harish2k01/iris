@@ -55,6 +55,8 @@ func route(path string) string {
 		return "snapshot"
 	case path == "/v1/events/history":
   return "event_history"
+ case path == "/v1/storage":
+ 	return "storage"
  case path == "/v1/events/sources":
   return "event_sources"
  case path == "/v1/events/item":
