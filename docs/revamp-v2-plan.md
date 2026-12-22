@@ -96,7 +96,7 @@ is thin; a problem arc is thick, coloured, and carries its shape glyph. An unkno
 | 5 | Cluster, Node, App, Services restyle | Not started |
 | 6 | Storage screen + collector + churn/filling chores | Not started |
 | 7 | Changes screen + feed + incident link | Not started |
-| 1b | Simple connect: address + token, verified before saving; QR pairing removed | Not started |
+| 1b | Simple connect: address + token, verified before saving; QR pairing removed | PR open |
 | 8 | Settings with backend health, widgets | Not started |
 | 9 | 72 h soak on the Redmi Note 7, signed release | Not started (signing key still needed) |
 

@@ -1,14 +1,6 @@
 package dev.olympus.desk
 
 import android.app.Activity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import com.journeyapps.barcodescanner.BarcodeView
-import com.journeyapps.barcodescanner.DefaultDecoderFactory
-import com.google.zxing.BarcodeFormat
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,6 +31,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -59,18 +53,7 @@ internal val LocalShowTests=staticCompositionLocalOf{false}
  var section by rememberSaveable{mutableStateOf(if (pair == null) "Connection" else "Overview")}
  LaunchedEffect(section){if(section=="Events")pair?.let{LiveRepository.loadDeliveries(it)}}
  val scope = rememberCoroutineScope()
- var scanned by remember { mutableStateOf<PairingCode?>(null) }
- var pairingInProgress by remember { mutableStateOf(false) }
- var scanMessage by remember { mutableStateOf("") }
- var scanning by remember { mutableStateOf(false) }
- var manual by rememberSaveable { mutableStateOf(pair != null) }
- val camera = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
-  scanning = granted
-  if (!granted) {
-   manual = true
-   scanMessage = "Camera access was denied. You can enter the address and token below."
-  }
- }
+ var checking by remember { mutableStateOf(false) }
  var url by remember{mutableStateOf(pair?.first?:"")};var token by remember{mutableStateOf("")};var error by remember{mutableStateOf("")}
  fun bool(key:String,value:Boolean,change:(Boolean)->Unit){prefs.edit().putBoolean(key,value).apply();change(value)}
  Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)){
@@ -262,61 +245,31 @@ internal val LocalShowTests=staticCompositionLocalOf{false}
          if(cacheCleared)Text("Device cache cleared",color=DeskColors.green,fontSize=12.sp)
         }
         "Connection"->{
-         if (pair == null) Text(
-          "Open the pairing screen on your Iris backend and scan the code. This sets the address and token for you.",
-          color = DeskColors.muted, fontSize = 14.sp
-         ) else SettingsGroup { SettingsValue("Connection", LiveRepository.state) }
-         if (scanning) {
-          PairingCamera { content ->
-           scanning = false
-           scanned = runCatching { PairingCode.parse(content) }.getOrNull()
-           scanMessage = if (scanned == null) "This QR code is not an Iris pairing code." else ""
-          }
-          Text("Waiting for a code…", color = DeskColors.muted, fontSize = 12.sp)
-         } else if (scanned == null) {
-          if (pair == null && !manual) PairingViewfinder(onActivate = { camera.launch(android.Manifest.permission.CAMERA) })
-          else DeskAction("Scan pairing QR", primary = true, enabled = !pairingInProgress) {
-           scanMessage = ""
-           camera.launch(android.Manifest.permission.CAMERA)
-          }
-         }
-         if (pair == null && !manual && !scanning && scanned == null) Text("Tap the scanner to begin", color = DeskColors.muted, fontSize = 12.sp)
-         scanned?.let { code ->
-          Text("Connect to ${code.address}", color = DeskColors.text, fontSize = 14.sp)
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-           DeskAction("Pair", primary = true, enabled = !pairingInProgress) {
-            pairingInProgress = true
+         Text(if (pair == null) "Enter your backend's address and token once. The token is API_TOKEN in the olympus-auth secret; this phone stores it encrypted." else "Enter a new address or token to change the backend.", color = DeskColors.muted, fontSize = 14.sp)
+         if (pair != null) SettingsGroup { SettingsValue("Connection", LiveRepository.state) }
+         OutlinedTextField(value=url,onValueChange={url=it;error=""},label={Text("Backend address")},placeholder={Text("https://olympus.example.com")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri),modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp))
+         OutlinedTextField(value=token,onValueChange={token=it;error=""},label={Text("Token")},supportingText={Text(if (pair != null && url.trim().trimEnd('/') == pair.first) "Leave blank to keep the current token" else "API_TOKEN from the olympus-auth secret")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp))
+         if(error.isNotEmpty())Text(error,color=DeskColors.apricot,fontSize=12.sp)
+         DeskAction(if (checking) "Connecting…" else "Connect", true, enabled = !checking) {
+          val address = ConnectionCheck.normalize(url)
+          val secret = token.trim().ifBlank { if (pair != null && address == pair.first) pair.second else "" }
+          when {
+           address == null -> error = "Enter the HTTPS address of the backend, like https://olympus.example.com"
+           secret.length < 32 -> error = "Enter the token. It is at least 32 characters."
+           else -> {
+            checking = true
             scope.launch {
-             try {
-              val credential = withContext(Dispatchers.IO) { code.exchange() }
-              Pairing.save(context, code.address, credential)
-              close()
-              (context as? Activity)?.recreate()
-             } catch (cancelled: kotlinx.coroutines.CancellationException) {
-              throw cancelled
-             } catch (_: Exception) {
-              scanned = null
-              scanMessage = "Pairing failed. Check the connection and scan a new code."
-             } finally {
-              pairingInProgress = false
+             val result = withContext(Dispatchers.IO) { ConnectionCheck.run(address, secret) }
+             checking = false
+             when (result) {
+              is ConnectionCheck.Reached -> { Pairing.save(context, address, secret); close(); (context as? Activity)?.recreate() }
+              ConnectionCheck.Rejected -> error = "The backend rejected this token."
+              ConnectionCheck.Unreachable -> error = "Couldn't reach the backend at this address."
+              ConnectionCheck.BadAddress -> error = "Enter the HTTPS address of the backend."
              }
             }
            }
-           DeskAction("Cancel", enabled = !pairingInProgress) { scanned = null }
           }
-         }
-         if (scanMessage.isNotBlank()) Text(scanMessage, color = DeskColors.apricot, fontSize = 12.sp)
-         if (!manual) Button(onClick = { scanning = false; manual = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), shape = RoundedCornerShape(24.dp)) { Text("Enter address manually", fontWeight = FontWeight.Bold) }
-         if (manual) {
-         SettingsHeading("Manual pairing")
-         OutlinedTextField(value=url,onValueChange={url=it;error=""},label={Text("HTTPS address")},singleLine=true,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp))
-         OutlinedTextField(value=token,onValueChange={token=it;error=""},label={Text("Pairing token")},supportingText={Text(if (url.trim().trimEnd('/') == pair?.first) "Leave blank to keep the existing token" else "Enter the token for this backend")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp))
-         if(error.isNotEmpty())Text(error,color=DeskColors.apricot,fontSize=12.sp)
-         DeskAction("Save & reconnect",true){
-          try{val uri=java.net.URI(url.trim());require(uri.scheme=="https"&&!uri.host.isNullOrBlank()&&uri.userInfo==null&&uri.query==null&&uri.fragment==null)
-           val secret = token.trim().ifBlank { if (url.trim().trimEnd('/') == pair?.first) pair.second else "" };require(secret.length>=32);Pairing.save(context,url.trim(),secret);(context as? Activity)?.recreate();close()
-          }catch(_:Exception){error="Enter a valid HTTPS address and pairing token"}
-         }
          }
         }
        }
@@ -437,75 +390,4 @@ internal fun ServicesTabs(selected: String, select: (String) -> Unit) {
 @Composable internal fun ImmersiveDialogWindow(){
  val view=LocalView.current
  DisposableEffect(view){val window=(view.parent as? DialogWindowProvider)?.window;if(window!=null){WindowCompat.setDecorFitsSystemWindows(window,false);window.attributes=window.attributes.apply{layoutInDisplayCutoutMode=android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES};WindowCompat.getInsetsController(window,view).apply{systemBarsBehavior=WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE;hide(WindowInsetsCompat.Type.systemBars())}};onDispose{}}
-}
-
-@Composable
-private fun PairingCamera(onCode: (String) -> Unit) {
- val context = LocalContext.current
- val lifecycle = LocalLifecycleOwner.current.lifecycle
- val onRead by rememberUpdatedState(onCode)
- val barcode = remember(context) {
-  BarcodeView(context).apply {
-   decoderFactory = DefaultDecoderFactory(listOf(BarcodeFormat.QR_CODE))
-   decodeSingle { result -> result?.text?.let(onRead) }
-  }
- }
- DisposableEffect(barcode, lifecycle) {
-  val observer = LifecycleEventObserver { _, event ->
-   when (event) {
-    Lifecycle.Event.ON_RESUME -> barcode.resume()
-    Lifecycle.Event.ON_PAUSE -> barcode.pause()
-    else -> Unit
-   }
-  }
-  lifecycle.addObserver(observer)
-  onDispose {
-   lifecycle.removeObserver(observer)
-   barcode.pause()
-  }
- }
- PairingViewfinder {
-  AndroidView(factory = { barcode }, modifier = Modifier.fillMaxSize())
- }
-}
-
-@Composable
-private fun PairingViewfinder(onActivate: (() -> Unit)? = null, preview: (@Composable () -> Unit)? = null) {
- val color = DeskColors.blue
- val square = DeskColors.raised
- val action = if (onActivate == null) Modifier else Modifier.clickable(onClickLabel = "Scan pairing QR", onClick = onActivate)
- Box(Modifier.fillMaxWidth().height(if (wideWindow()) 168.dp else 300.dp)
-  .clip(RoundedCornerShape(24.dp)).background(DeskColors.surface).then(action)
-  .semantics { if (onActivate != null) contentDescription = "Scan pairing QR" }) {
-  preview?.invoke()
-  Canvas(Modifier.fillMaxSize()) {
-   if (preview == null) {
-    val step = 12.dp.toPx()
-    val columns = minOf(17, (size.width / step).toInt())
-    val rows = if (size.height < 240.dp.toPx()) 6 else 12
-    val left = (size.width - columns * step) / 2
-    val top = (size.height - rows * step) / 2
-    for (row in 0 until rows) for (column in 0 until columns) {
-     if ((row + column) % 2 == 0) drawRect(
-      square, androidx.compose.ui.geometry.Offset(left + column * step, top + row * step),
-      androidx.compose.ui.geometry.Size(step, step)
-     )
-    }
-   }
-   val inset = 28.dp.toPx()
-   val length = 32.dp.toPx()
-   for (left in listOf(true, false)) for (top in listOf(true, false)) {
-    drawRoundRect(
-     color = color,
-     topLeft = androidx.compose.ui.geometry.Offset(
-      if (left) inset else size.width - inset - length,
-      if (top) inset else size.height - inset - length
-     ),
-     size = androidx.compose.ui.geometry.Size(length, length),
-     cornerRadius = androidx.compose.ui.geometry.CornerRadius(7.dp.toPx()),
-     style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx())
-    )
-   }
-  }
- }
 }

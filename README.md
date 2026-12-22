@@ -41,7 +41,7 @@ Run `gradlew.bat assembleRelease testDebugUnitTest lintRelease` on Windows. The 
 
 The API exposes authenticated `GET /v1/snapshot`, `GET /v1/events`, `GET /v1/events/history?offset=0`, `GET /v1/stream`, `GET /v1/nodes/{name}`, and `GET /v1/apps/{name}`, `GET /v1/metrics/history`, `GET /v1/events/sources`, `GET /v1/events/item?id=...`, `GET /v1/workload`, and `GET /v1/workload/logs`. Webhooks use `POST /hooks/{source}` with the hook token as a Bearer token or Basic authentication password. Publish the mobile API through HTTPS and keep webhook routes within a trusted network. A proxy must allow long-lived streaming responses without buffering.
 
-The development build accepts `backendUrl` and `pairToken` intent extras for initial pairing. The token is encrypted using Android Keystore. This development pairing mechanism is not a finished onboarding interface. Kubernetes credentials remain inside the backend pod.
+The development build also accepts `backendUrl` and `pairToken` intent extras, which skip the connect screen. Kubernetes credentials remain inside the backend pod.
 
 ## Backend debugging
 
@@ -83,16 +83,12 @@ Background live alerts are opt-in in Settings. An ongoing notification provides 
 
 The default desk layout places the verdict alongside resource gauges, node bars, monitors, and GitOps status. The handheld layout stacks these sections above the bottom bar.
 
-### QR pairing
+### Connecting the app
 
-An operator can request a one-time QR code using the backend API token. From PowerShell 7, enter the token at the secure prompt and display the PNG locally.
+On first start, Iris asks for the backend address and a token. Use the `API_TOKEN` from the `olympus-auth` Secret:
 
-```powershell
-$address = 'https://olympus.k8s.harish2k01.xyz'
-$operatorToken = Read-Host 'Iris API token' -AsSecureString
-$qrPath = Join-Path ([IO.Path]::GetTempPath()) 'olympus-pairing.png'
-Invoke-WebRequest "$address/v1/pairing/code" -Method Post -Authentication Bearer -Token $operatorToken -Headers @{Accept = 'image/png'} -ContentType 'application/json' -Body (@{url = $address} | ConvertTo-Json -Compress) -OutFile $qrPath
-Invoke-Item -LiteralPath $qrPath
+```sh
+kubectl -n olympus get secret olympus-auth -o jsonpath="{.data.API_TOKEN}" | base64 -d
 ```
 
-In Iris, open Settings → Connection → Scan pairing QR and confirm the backend address. The code expires after five minutes or its first use. Remove the PNG after pairing. The app stores a read credential in Android Keystore-backed storage. Device credentials cannot issue more pairing codes. Rotating the operator token invalidates previously issued device credentials.
+Iris checks both with one request to `/v1/snapshot` before saving, and says whether the address could not be reached or the token was rejected. The token is stored encrypted with an Android Keystore key. Change it later under Settings → Connection. Phones connected earlier with a QR device credential keep working; the backend still accepts those.
