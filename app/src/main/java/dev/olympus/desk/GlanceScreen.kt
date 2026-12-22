@@ -75,7 +75,7 @@ internal fun glanceHeadline(state: VerdictState): String = when (state.verdict) 
     else -> if (state.incidents.size == 1) "1 needs you" else "${state.incidents.size} need you"
 }
 
-private fun glanceAccent(verdict: Verdict) = when (verdict) {
+internal fun glanceAccent(verdict: Verdict) = when (verdict) {
     Verdict.Calm -> Glance.ok
     Verdict.Attention -> Glance.warnText
     Verdict.Critical -> Glance.critText
@@ -399,7 +399,7 @@ internal fun clusterName(address: String?): String {
     return if (host.contains(':') || host.all { it.isDigit() || it == '.' }) "" else host.substringBefore('.')
 }
 
-private fun currentHealth(now: java.time.Instant): Map<LabDomain, DomainHealth> {
+internal fun currentHealth(now: java.time.Instant): Map<LabDomain, DomainHealth> {
     val confirmed = LabDomain.entries.filter { domain ->
         val signal = domain.signal ?: return@filter LiveRepository.certificates != null
         val age = LiveRepository.observedAt[signal]?.let { observationAgeSeconds(it, now) }

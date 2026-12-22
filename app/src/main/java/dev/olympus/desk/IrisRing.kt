@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -87,12 +88,16 @@ internal fun ringDescription(health: Map<LabDomain, DomainHealth>): String {
 @Composable
 internal fun IrisRing(health: Map<LabDomain, DomainHealth>, night: Boolean, modifier: Modifier = Modifier) {
     val description = ringDescription(health)
-    val quiet = !night && health.values.any { it == DomainHealth.Warning || it == DomainHealth.Critical }
-    Canvas(modifier.semantics { contentDescription = description }) {
+    Canvas(modifier.semantics { contentDescription = description }) { drawIrisRing(health, night) }
+}
+
+/** [bold] is for small sizes, where the glance's proportions would be hairlines. */
+internal fun DrawScope.drawIrisRing(health: Map<LabDomain, DomainHealth>, night: Boolean, bold: Boolean = false) {
+        val quiet = !night && health.values.any { it == DomainHealth.Warning || it == DomainHealth.Critical }
         val side = size.minDimension
-        val thin = side * if (night) .018f else .034f
-        val thick = side * if (night) .034f else .07f
-        val radius = (side - side * .07f) / 2
+        val thin = side * if (night) .018f else if (bold) .07f else .034f
+        val thick = side * if (night) .034f else if (bold) .12f else .07f
+        val radius = (side - side * if (bold) .12f else .07f) / 2
         val origin = Offset(center.x - radius, center.y - radius)
         LabDomain.entries.forEachIndexed { index, domain ->
             val state = health[domain] ?: DomainHealth.Unknown
@@ -116,7 +121,7 @@ internal fun IrisRing(health: Map<LabDomain, DomainHealth>, night: Boolean, modi
                 style = Stroke(width, cap = if (dashed) StrokeCap.Butt else StrokeCap.Round,
                     pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(dash, dash)) else null)
             )
-            if (problem && !night) {
+            if (problem && !night && !bold) {
                 val angle = (-60 + index * 60) * PI / 180
                 val at = Offset(center.x + radius * cos(angle).toFloat(), center.y + radius * sin(angle).toFloat())
                 val half = side * .02f
@@ -126,7 +131,6 @@ internal fun IrisRing(health: Map<LabDomain, DomainHealth>, night: Boolean, modi
                 else drawRect(Color(0xFF2A1C05), Offset(at.x - half, at.y - half), Size(half * 2, half * 2))
             }
         }
-    }
 }
 
 private const val GAP_DEGREES = 5f
