@@ -25,13 +25,6 @@ import androidx.compose.runtime.*
 
 
 
-@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
-private val Figtree = FontFamily(
-    Font(R.font.figtree, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
-    Font(R.font.figtree, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-    Font(R.font.figtree, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
-    Font(R.font.figtree, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700)))
-)
 class MainActivity:ComponentActivity(){
     private var notificationNonce by androidx.compose.runtime.mutableLongStateOf(0)
     private var notificationTarget by androidx.compose.runtime.mutableStateOf("")
@@ -110,14 +103,14 @@ class MainActivity:ComponentActivity(){
                     primaryContainer = palette.selected, onPrimaryContainer = palette.onSelected, secondaryContainer = palette.selected,
                     onSecondaryContainer = palette.onSelected, surfaceVariant = palette.raised, onSurfaceVariant = palette.muted, error = palette.critical),
                 typography=Typography(
-                    bodyLarge=TextStyle(fontFamily=Figtree,fontSize=14.sp),
-                    bodyMedium=TextStyle(fontFamily=Figtree,fontSize=14.sp),
-                    bodySmall=TextStyle(fontFamily=Figtree,fontSize=12.sp),
-                    titleLarge=TextStyle(fontFamily=Figtree,fontSize=22.sp,fontWeight=FontWeight.Bold),
-                    labelLarge=TextStyle(fontFamily=Figtree,fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold),
-                    labelMedium=TextStyle(fontFamily=Figtree,fontSize=12.sp,lineHeight=14.sp,fontWeight=FontWeight.SemiBold)
+                    bodyLarge=TextStyle(fontFamily=Geist,fontSize=14.sp),
+                    bodyMedium=TextStyle(fontFamily=Geist,fontSize=14.sp),
+                    bodySmall=TextStyle(fontFamily=Geist,fontSize=12.sp),
+                    titleLarge=TextStyle(fontFamily=Geist,fontSize=22.sp,fontWeight=FontWeight.Bold),
+                    labelLarge=TextStyle(fontFamily=Geist,fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold),
+                    labelMedium=TextStyle(fontFamily=Geist,fontSize=12.sp,lineHeight=14.sp,fontWeight=FontWeight.SemiBold)
                 )
-            ) { ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = Figtree)) { CompositionLocalProvider(LocalDeskPalette provides palette) { HomeApp(notificationTarget,notificationNonce) } } }
+            ) { ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = Geist)) { CompositionLocalProvider(LocalDeskPalette provides palette) { HomeApp(notificationTarget,notificationNonce) } } }
         }
     }
     private fun immersive(){WindowCompat.getInsetsController(window,window.decorView).apply{systemBarsBehavior=WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE;hide(WindowInsetsCompat.Type.systemBars())}}

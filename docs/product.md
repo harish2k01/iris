@@ -7,7 +7,7 @@ Design canvas (all screens): https://claude.ai/artifact/CCCRNeenwimTcfMFzc8ZVs Â
 ## Glance
 
 - Clock, date and one verdict: **All clear**, **N need you** or **Unknown**, each with its own shape so state never relies on colour alone.
-- All clear shows nodes, apps synced, services up and restarts in 24 h. Otherwise up to three incident cards with their age.
+- The Iris ring round the clock has one arc each for nodes, apps, workloads, services, storage and certificates. All clear shows a figure for each. Otherwise up to three incident cards with their age.
 - Stale data fades, uses dashed outlines and states its age. A missing source never reads as healthy.
 - Pixel shift every minute; night view 23:00â€“07:00 at minimum backlight, ended by a critical incident.
 - The bottom line shows live status, CPU, memory and how many chores wait for later.
