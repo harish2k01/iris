@@ -138,6 +138,7 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
     val subtitle = when (tab) {
      "Cluster" -> clusterSubtitle(LiveRepository.nodes)
      "Services" -> LiveRepository.monitorsUp?.let { up -> "$up of ${LiveRepository.monitorsTotal ?: "—"} up" }.orEmpty()
+     "Changes" -> "Last 7 days"
      "Storage" -> storageSubtitle(LiveRepository.storagePool)
      else -> ""
     }
@@ -157,7 +158,10 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
    // These two scroll inside themselves, so their header and actions stay put.
    if (page == "Attention") AttentionScreen { selectedEvent = it; detail = "event:${it.id}" }
    else if (page.startsWith("event:")) Column(Modifier.fillMaxSize()) {
-    EventRoute(page.substringAfter(":"), selectedEvent, { selectedEvent = it }) { target -> detailHistory = ArrayList(detailHistory + detail); detail = target }
+    EventRoute(page.substringAfter(":"), selectedEvent, { selectedEvent = it }) { target ->
+     if (target == "changes") { tab = "Changes"; detail = ""; detailHistory = arrayListOf() }
+     else { detailHistory = ArrayList(detailHistory + detail); detail = target }
+    }
    }else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom=8.dp)){
     when{
      page.startsWith("cluster-history:") -> {
@@ -176,6 +180,7 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
       openNode = { detail = "node:$it" },
       openApps = { detail = "Apps" }
      )
+     page=="Changes"->ChangesScreen{detail="app:$it"}
      page=="Storage"->StorageScreen{namespace,pod->detail="pod:$namespace/$pod@"}
      page=="Services"->ServicesScreen(openMonitor={detail="monitor:$it"},openIntegration={detail="integration:$it"})
      page=="Events"->NotificationInbox{selectedEvent=it;detail="event:${it.id}"}
