@@ -34,7 +34,7 @@ internal fun IncidentActions(event: LabEvent, app: ServiceState?, open: (String)
     val argo = LiveRepository.dashboardLinks["argo"]
 
     IncidentActionButtons(event, app, writes, busy, Snoozes.isSnoozed(event), argo != null, message,
-        logs = { open("pod:${event.namespace}/${event.pod}@${event.node}") },
+        logs = { open("pod:${event.namespace}/${event.pod}@${event.node}#${if (event.id.startsWith("crashloop:")) "previous" else "logs"}") },
         ask = { pending = it },
         snooze = { minutes ->
             if (minutes == 0L) { Snoozes.clear(event); message = "Back on the glance" }

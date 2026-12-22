@@ -41,68 +41,100 @@ private fun shortKind(kind:String)=when(kind){"Application"->"APP";"Deployment"-
  }
 }
 
+internal data class AppPart(val kind: String, val name: String, val namespace: String, val health: String, val sync: String, val depth: Int)
+
+internal fun partHealth(health: String, sync: String): DomainHealth = when {
+ health == "Degraded" || health == "Missing" -> DomainHealth.Critical
+ health == "Progressing" || health == "Suspended" || sync == "OutOfSync" -> DomainHealth.Warning
+ health == "Healthy" || sync == "Synced" -> DomainHealth.Healthy
+ else -> DomainHealth.Unknown
+}
+
+private val partKinds = listOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob", "Pod", "Service", "PersistentVolumeClaim", "HTTPRoute", "Ingress")
+
+/** The parts worth seeing, each under its owner, workloads before networking and storage. */
+internal fun appParts(details: JSONObject): List<AppPart> {
+ val rows = details.optJSONArray("nodes")
+ val nodes = List(rows?.length() ?: 0) { rows!!.getJSONObject(it) }.filter { it.optString("kind") in partKinds }
+ val ids = nodes.map { it.optString("id") }.toSet()
+ fun parents(node: JSONObject) = node.optJSONArray("parents").let { list -> List(list?.length() ?: 0) { list!!.optString(it) } }.filter { it in ids }
+ val order = compareBy<JSONObject>({ partKinds.indexOf(it.optString("kind")) }, { it.optString("name") })
+ val seen = mutableSetOf<String>()
+ val result = mutableListOf<AppPart>()
+ fun add(node: JSONObject, depth: Int) {
+  if (!seen.add(node.optString("id"))) return
+  result += AppPart(node.optString("kind"), node.optString("name"), node.optString("namespace"), node.optString("health"), node.optString("sync"), depth)
+  nodes.filter { node.optString("id") in parents(it) }.sortedWith(order).forEach { add(it, depth + 1) }
+ }
+ nodes.filter { parents(it).isEmpty() }.sortedWith(order).forEach { add(it, 0) }
+ nodes.sortedWith(order).forEach { add(it, 0) }
+ return result
+}
+
 @Composable internal fun ApplicationScreen(name: String, open: (String) -> Unit) {
  val context = LocalContext.current
  val app = LiveRepository.services.find { it.name == name }
  LaunchedEffect(name) { Pairing.read(context)?.let { LiveRepository.loadApp(it, name) } }
- if (app == null) {
-  Text("Application unavailable", color = TreeMuted)
-  return
- }
+ if (app == null) { DeskEmpty("Application unavailable", "Argo CD isn't reporting an app with this name."); return }
  val details = LiveRepository.appDetails
- Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 4.dp),
-  horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-  StatusPill(app.health.ifBlank { "Health unknown" }, if (app.health == "Healthy") TreeBlue else TreeWarm)
-  StatusPill(app.sync.ifBlank { "Sync unknown" }, if (app.sync == "Synced") TreeBlue else TreeWarm)
-  if (app.lastSync.isNotBlank()) StatusPill("Last sync · ${localTime(app.lastSync)}", TreeMuted)
- }
- CompanionPanel("Resource map") {
-  if (details == null) Text(if (LiveRepository.appError) "Resource map unavailable" else "Loading resources…", color = TreeMuted)
+ val parts = remember(details) { details?.let(::appParts) }
+ val pods = parts.orEmpty().filter { it.kind == "Pod" }
+ var chosen by rememberSaveable(name) { mutableStateOf("") }
+ val pod = pods.firstOrNull { it.name == chosen } ?: pods.minByOrNull { listOf(DomainHealth.Critical, DomainHealth.Warning, DomainHealth.Unknown, DomainHealth.Healthy).indexOf(partHealth(it.health, it.sync)) }
+ ApplicationContent(app, parts, details?.optBoolean("partial") == true, LiveRepository.appError, wideWindow(), pod?.name.orEmpty(), { chosen = it.name }) {
+  if (pod == null) Text(if (parts == null) "Loading…" else "No pods, so no logs.", color = TreeMuted, fontSize = 13.sp)
   else {
-   if (details.optBoolean("partial")) Text("Some resource data is unavailable", color = TreeWarm, fontSize = 11.sp)
-   val rows = details.optJSONArray("nodes")
-   val nodes = List(rows?.length() ?: 0) { rows!!.getJSONObject(it) }
-   val parents = nodes.associate { node ->
-    val ids = node.optJSONArray("parents")
-    node.optString("id") to List(ids?.length() ?: 0) { ids!!.optString(it) }
-   }
-   fun depth(id: String, visited: Set<String> = emptySet()): Int {
-    if (id in visited || visited.size == 4) return 0
-    return parents[id].orEmpty().maxOfOrNull { 1 + depth(it, visited + id) } ?: 0
-   }
-   val kinds = listOf("Application", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Pod", "Service", "PersistentVolumeClaim")
-   nodes.filter { it.optString("kind") in kinds }
-    .sortedWith(compareBy { kinds.indexOf(it.optString("kind")) }).take(24).forEach { node ->
-     val kind = node.optString("kind")
-     val nodeName = node.optString("name")
-     val action = if (kind == "Pod") Modifier.clickable { open("pod:${node.optString("namespace")}/$nodeName@") } else Modifier
-     Row(Modifier.fillMaxWidth().padding(start = (depth(node.optString("id")).coerceAtMost(3) * 14).dp)
-      .clip(RoundedCornerShape(16.dp)).background(DeskColors.raised).then(action).heightIn(min = 44.dp).padding(horizontal = 12.dp),
-      horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-      val health = node.optString("health")
-      val sync = node.optString("sync")
-      VerdictMark(when { health == "Healthy" || sync == "Synced" -> Verdict.Calm
-       health in listOf("Degraded", "Missing") || sync == "OutOfSync" -> Verdict.Attention
-       else -> Verdict.Unknown })
-      Text(if (kind == "PersistentVolumeClaim") "Storage" else kind, color = TreeMuted, fontSize = 12.sp)
-      Text(nodeName, Modifier.weight(1f), color = TreePaper, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-     }
-    }
+   PodLogs(pod.namespace, pod.name, startWithPrevious = partHealth(pod.health, pod.sync) == DomainHealth.Critical)
+   DeskAction("Open pod") { open("pod:${pod.namespace}/${pod.name}@") }
   }
  }
- CompanionPanel("Resource use · this app's pods only") {
-  listOf("CPU" to app.cpu?.let { "${(it * 1000).toInt()} m" }, "Memory" to app.memory?.let { "${it.toInt()} MiB" })
-   .forEach { (label, value) ->
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-     Text(label, color = TreeMuted)
-     Text(value ?: "Unavailable", color = TreePaper, fontWeight = FontWeight.SemiBold)
+ if (details != null) DeskDisclosure("Full resource map") { ResourceTree(details, open) }
+ val events = LiveRepository.events.filter { it.source.contains(name, true) || it.detail.contains(name, true) }
+ if (events.isNotEmpty()) DeskDisclosure("Related events") { events.forEach { event -> EventRow(event) { open("event:${event.id}") } } }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable internal fun ApplicationContent(app: ServiceState, parts: List<AppPart>?, partial: Boolean, failed: Boolean, wide: Boolean, selectedPod: String, choose: (AppPart) -> Unit, logs: @Composable ColumnScope.() -> Unit) {
+ Column(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+  FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+   @Composable fun fact(text: String, health: DomainHealth?) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (health != null) StateMark(health, 11.dp)
+    Text(text, color = if (health == null) TreeMuted else TreePaper, fontSize = 14.sp)
+   }
+   fact(app.health.ifBlank { "Health unknown" }, partHealth(app.health, ""))
+   fact(app.sync.ifBlank { "Sync unknown" }, partHealth("", app.sync))
+   if (app.lastSync.isNotBlank()) fact("Last sync ${localTime(app.lastSync)}", null)
+   listOfNotNull(app.cpu?.let { "CPU ${(it * 1000).toInt()} m" }, app.memory?.let { "memory ${it.toInt()} MiB" }).takeIf { it.isNotEmpty() }?.let { fact(it.joinToString(" · "), null) }
+  }
+  @Composable fun tree(modifier: Modifier) = Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+   SectionLabel("Resources")
+   if (parts == null) Text(if (failed) "Resources unavailable" else "Loading resources…", color = TreeMuted, fontSize = 13.sp)
+   else if (parts.isEmpty()) Text("No workloads reported", color = TreeMuted, fontSize = 13.sp)
+   if (partial) Text("Some resource data is unavailable", color = TreeWarm, fontSize = 12.sp)
+   parts.orEmpty().take(30).forEach { part ->
+    val isPod = part.kind == "Pod"
+    val on = isPod && part.name == selectedPod
+    Row(Modifier.fillMaxWidth().padding(start = (part.depth.coerceAtMost(3) * 14).dp).clip(RoundedCornerShape(9.dp)).background(if (on) Glance.irisSurface else DeskColors.surface)
+     .then(if (isPod) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Show logs") { choose(part) }.heightIn(min = 44.dp) else Modifier.heightIn(min = 36.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
+     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+     StateMark(partHealth(part.health, part.sync), 11.dp)
+     Column(Modifier.weight(1f)) {
+      Text(if (part.kind == "PersistentVolumeClaim") "Volume claim" else part.kind, color = TreeMuted, fontSize = 11.sp, lineHeight = 14.sp)
+      Text(part.name, color = TreePaper, fontSize = 13.sp, lineHeight = 17.sp, fontFamily = GeistMono, maxLines = 1, overflow = TextOverflow.Ellipsis)
+     }
     }
    }
- }
- if (details != null) DeskDisclosure("Inspect full resource map") { ResourceTree(details, open) }
- val events = LiveRepository.events.filter { it.source.contains(name, true) || it.detail.contains(name, true) }
- if (events.isNotEmpty()) DeskDisclosure("Related events") {
-  events.forEach { event -> EventRow(event) { open("event:${event.id}") } }
+   if ((parts?.size ?: 0) > 30) Text("+${parts!!.size - 30} more in the full map", color = TreeMuted, fontSize = 12.sp)
+  }
+  @Composable fun panel(modifier: Modifier) = Column(modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFF07090B)).border(1.dp, Color(0xFF1C2229), RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    SectionLabel("Logs")
+    Text(selectedPod, Modifier.weight(1f), color = TreeMuted, fontSize = 12.sp, fontFamily = GeistMono, maxLines = 1, overflow = TextOverflow.Ellipsis)
+   }
+   logs()
+  }
+  if (wide) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { tree(Modifier.width(290.dp)); panel(Modifier.weight(1f)) }
+  else { tree(Modifier.fillMaxWidth()); panel(Modifier.fillMaxWidth()) }
  }
 }
 

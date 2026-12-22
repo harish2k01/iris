@@ -62,7 +62,7 @@ private fun JSONArray?.objects()=(0 until (this?.length()?:0)).map{this!!.getJSO
    scope.launch{Pairing.read(context)?.let{LiveRepository.loadNode(it,name)}}
   }
  }
- if (section != "Overview") sectionTabs()
+ sectionTabs()
 
  val details=LiveRepository.nodeDetails
  if (details == null) {
@@ -76,160 +76,8 @@ private fun JSONArray?.objects()=(0 until (this?.length()?:0)).map{this!!.getJSO
  val node=details.getJSONObject("node");val status=node.getJSONObject("Status");val spec=node.getJSONObject("Spec")
  when(section){
   "Overview"->{
-   val conditions = status.optJSONArray("Conditions").objects()
-   val readiness = conditions.firstOrNull { it.optString("type") == "Ready" }?.optString("status")
-   val pressure = conditions.filter { it.optString("type").endsWith("Pressure") && it.optString("status") == "True" }
-   val workloads = details.optJSONArray("workloads").objects()
-   val problemPods = workloads.filter { it.optInt("restarts") > 0 || it.optInt("ready") < it.optInt("containers") }
-    .sortedWith(compareBy({ it.optInt("ready") >= it.optInt("containers") }, { -it.optInt("restarts") }))
-   val memoryUsage = metric?.takeIf { it.available && it.memoryTotalGiB > 0 }
-    ?.let { it.memoryUsedGiB / it.memoryTotalGiB * 100 }
-   val live = LiveRepository.state.startsWith("Live")
-   val verdict = when {
-    !live || readiness == null || readiness == "Unknown" -> Verdict.Unknown
-    readiness == "False" || pressure.isNotEmpty() || (memoryUsage ?: 0f) >= 75f -> Verdict.Attention
-    else -> Verdict.Calm
-   }
-   val summary = when {
-    verdict == Verdict.Unknown -> "Readiness unconfirmed"
-    readiness == "False" -> "Node is not ready"
-    pressure.isNotEmpty() -> "${pressure.first().optString("type")} active, still Ready"
-    verdict == Verdict.Attention -> "High memory use, still Ready"
-    else -> "Node is Ready"
-   }
-   @Composable fun nodeSummary() {
-    val warning = verdict == Verdict.Attention
-    Column(
-     Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(24.dp))
-      .background(if (warning) DeskColors.attentionSurface else DeskColors.surface).padding(14.dp),
-     verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-      VerdictMark(verdict)
-      Text(when (verdict) {
-       Verdict.Attention -> "Needs a look"
-       Verdict.Calm -> "Ready"
-       else -> "Status unknown"
-      }, color = if (warning) DeskColors.onAttention else DetailMuted, fontSize = 12.sp)
-     }
-     Text(summary, color = if (warning) DeskColors.onAttention else DetailPaper,
-      fontSize = 27.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
-     val observations = listOfNotNull(
-      memoryUsage?.let { "${if (live) "" else "Last reported "}${clusterPercentage(it)} of memory in use." },
-      problemPods.size.takeIf { it > 0 }?.let { "$it pods with restarts or unready containers." }
-     )
-     if (observations.isNotEmpty()) Text(observations.joinToString(" "), color = DetailMuted, fontSize = 12.sp)
-    }
-   }
-   @Composable fun problemWorkloads() {
-    CompanionPanel("Problem pods") {
-     if (problemPods.isEmpty()) Text("No unready containers or recorded restarts", color = DetailMuted, fontSize = 12.sp)
-     problemPods.take(6).forEach { pod ->
-      val namespace = pod.optString("namespace")
-      val podName = pod.optString("name")
-      Row(
-       Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { open("pod:$namespace/$podName@$name") },
-       horizontalArrangement = Arrangement.SpaceBetween,
-       verticalAlignment = Alignment.CenterVertically
-      ) {
-       VerdictMark(Verdict.Attention)
-       Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-        Text(podName, color = DetailPaper, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        val restarts = pod.optInt("restarts")
-        val status = if (restarts > 0) "$restarts recorded ${if (restarts == 1) "restart" else "restarts"}"
-         else "${pod.optInt("ready")}/${pod.optInt("containers")} containers ready"
-        Text(status, color = DetailMuted, fontSize = 12.sp)
-       }
-       Text("›", color = DetailPaper, fontSize = 20.sp)
-      }
-     }
-    }
-   }
-   @Composable fun nodeResources() {
-    CompanionPanel("Resources") {
-     val allocations = details.optJSONArray("allocations").objects()
-     for (resource in listOf("cpu", "memory")) {
-      val label = if (resource == "cpu") "CPU" else "Memory"
-      val allocation = allocations.firstOrNull { it.optString("resource") == resource }
-      val used = metric?.takeIf { it.available }?.let {
-       if (resource == "cpu") it.cpuPercent
-       else memoryUsage
-      }
-      val values = listOf(
-       "used" to used,
-       "requested" to allocation?.optDouble("requestPercent")?.takeIf { it.isFinite() }?.toFloat(),
-       "limits" to allocation?.optDouble("limitPercent")?.takeIf { it.isFinite() }?.toFloat()
-      )
-      for ((kind, value) in values) {
-       Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("$label $kind", Modifier.weight(1f), color = DetailMuted, fontSize = 12.sp)
-        ClusterResourceBar(value, Modifier.weight(1.5f))
-        Text(clusterPercentage(value), Modifier.padding(start = 12.dp).width(42.dp),
-         color = DetailPaper, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-       }
-      }
-     }
-     Text("Usage is measured against node capacity. Requests and limits use allocatable resources.", color = DetailMuted, fontSize = 12.sp)
-    }
-   }
-   @Composable fun nodeConditions() {
-    CompanionPanel("Conditions") {
-     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      conditions.forEach { condition ->
-       val type = condition.optString("type")
-       val state = condition.optString("status")
-       val label = when (state) {
-        "True" -> type
-        "False" -> "$type off"
-        else -> "$type unknown"
-       }
-       val healthy = (type == "Ready" && state == "True") || (type.endsWith("Pressure") && state == "False")
-       Row(Modifier.clip(RoundedCornerShape(16.dp)).background(DeskColors.raised).padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        VerdictMark(if (!live || state == "Unknown") Verdict.Unknown else if (healthy) Verdict.Calm else Verdict.Attention, 10.dp)
-        Text(label, color = DetailPaper, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-       }
-      }
-     }
-    }
-   }
-   val addresses = status.optJSONArray("Addresses").objects()
+   NodeOverview(details, metric, LiveRepository.state.startsWith("Live"), wideWindow(), { section = "Workloads" }) { namespace, pod -> open("pod:$namespace/$pod@$name") }
    val system = status.optJSONObject("NodeInfo") ?: JSONObject()
-   val taints = spec.optJSONArray("Taints").objects()
-   @Composable fun nodeFacts() {
-    CompanionPanel("Details") {
-     val detailsLine = listOf(
-      addresses.firstOrNull { it.optString("type") == "InternalIP" }?.optString("address").orEmpty(),
-      system.optString("kubeletVersion").takeIf { it.isNotBlank() }?.let { "Kubernetes $it" }.orEmpty(),
-      system.optString("osImage")
-     ).filter { it.isNotBlank() }.joinToString(" · ")
-     if (detailsLine.isNotBlank()) Text(detailsLine, color = DetailPaper, fontSize = 13.sp)
-     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      metric?.role?.takeIf { it.isNotBlank() }?.let { StatusPill("role=$it", DeskColors.blue) }
-      StatusPill(if (taints.isEmpty()) "No taints" else "${taints.size} taints", DeskColors.blue)
-     }
-    }
-   }
-   if (wideWindow()) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-     Column(Modifier.weight(1f)) {
-      nodeSummary()
-      nodeConditions()
-      nodeFacts()
-     }
-     Column(Modifier.weight(1.15f)) {
-      nodeResources()
-      problemWorkloads()
-     }
-    }
-   } else {
-    nodeSummary()
-    nodeResources()
-    nodeConditions()
-    problemWorkloads()
-    nodeFacts()
-   }
-   sectionTabs()
    DeskDisclosure("Advanced node details") {
     DeskDisclosure("Condition timestamps & messages"){
     DetailTable("Conditions",listOf("Type","Status","Last heartbeat","Last transition","Reason","Message"),listOf(170,75,165,165,230,330),status.optJSONArray("Conditions").objects().map{c->listOf(c.optString("type"),c.optString("status"),localTime(c.optString("lastHeartbeatTime")),localTime(c.optString("lastTransitionTime")),c.optString("reason"),c.optString("message"))})
@@ -266,3 +114,74 @@ private fun JSONArray?.objects()=(0 until (this?.length()?:0)).map{this!!.getJSO
  }
 }
 private fun JSONArray.objectsFromPairs()=(0 until length()).mapNotNull{optJSONArray(it)?.optString(1)?.toFloatOrNull()}
+
+private data class NodeCondition(val label: String, val health: DomainHealth)
+
+/** Conditions in plain words: "No disk pressure" rather than "DiskPressure off". */
+internal fun conditionLabel(type: String, state: String): Pair<String, DomainHealth> {
+ val words = if (type == "PIDPressure") "PID pressure" else type.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ").lowercase()
+ return when {
+  state != "True" && state != "False" -> "${words.replaceFirstChar { it.uppercase() }} unknown" to DomainHealth.Unknown
+  type == "Ready" -> if (state == "True") "Ready" to DomainHealth.Healthy else "Not ready" to DomainHealth.Critical
+  state == "False" -> "No $words" to DomainHealth.Healthy
+  else -> words.replaceFirstChar { it.uppercase() } to DomainHealth.Warning
+ }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable internal fun NodeOverview(details: JSONObject, metric: NodeMetric?, live: Boolean, wide: Boolean, allWorkloads: () -> Unit, openPod: (String, String) -> Unit) {
+ val status = details.getJSONObject("node").getJSONObject("Status")
+ val system = status.optJSONObject("NodeInfo") ?: JSONObject()
+ val conditions = status.optJSONArray("Conditions").objects().map { conditionLabel(it.optString("type"), it.optString("status")) }
+  .map { (label, health) -> NodeCondition(label, if (live) health else DomainHealth.Unknown) }.sortedBy { listOf(DomainHealth.Critical, DomainHealth.Warning, DomainHealth.Unknown, DomainHealth.Healthy).indexOf(it.health) }
+ val address = status.optJSONArray("Addresses").objects().firstOrNull { it.optString("type") == "InternalIP" }?.optString("address").orEmpty()
+ val facts = listOf(metric?.role.orEmpty(), address, system.optString("kubeletVersion").takeIf(String::isNotBlank)?.let { "Kubernetes $it" }.orEmpty(), system.optString("osImage")).filter(String::isNotBlank)
+ val allocations = details.optJSONArray("allocations").objects()
+ val workloads = details.optJSONArray("workloads").objects()
+ fun troubled(pod: JSONObject) = pod.optInt("ready") < pod.optInt("containers")
+ val ordered = workloads.sortedWith(compareBy({ !troubled(it) }, { -it.optInt("restarts") }, { it.optString("name") }))
+
+ Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+  Text(facts.joinToString(" · "), color = DetailMuted, fontSize = 14.sp, lineHeight = 19.sp)
+  FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+   conditions.forEach { condition ->
+    Row(Modifier.clip(RoundedCornerShape(8.dp)).background(DetailCard).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+     StateMark(condition.health, 11.dp)
+     Text(condition.label, color = Glance.unknown, fontSize = 13.sp)
+    }
+   }
+  }
+  @Composable fun allocated(modifier: Modifier) = Column(modifier.clip(RoundedCornerShape(14.dp)).background(DetailCard).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+   SectionLabel("Allocated")
+   @Composable fun line(label: String, value: String, share: Float?, warn: Boolean) = Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Row { Text(label, Modifier.weight(1f), color = Glance.unknown, fontSize = 13.sp); Text(value, color = Glance.unknown, fontSize = 13.sp) }
+    ClusterResourceBar(share, Modifier.fillMaxWidth(), warn)
+   }
+   fun share(row: JSONObject, key: String) = if (row.isNull(key)) null else row.optDouble(key).takeIf { it.isFinite() }?.toFloat()
+   for ((resource, label) in listOf("cpu" to "CPU", "memory" to "Memory")) allocations.firstOrNull { it.optString("resource") == resource }?.let { row ->
+    line("$label requests", amount(row.optDouble("requests"), resource) + percentage(row, "requestPercent"), share(row, "requestPercent"), true)
+    line("$label limits", amount(row.optDouble("limits"), resource) + percentage(row, "limitPercent"), share(row, "limitPercent"), false) // limits may exceed what the node has
+   }
+   if (allocations.isEmpty()) Text("Allocations unavailable", color = DetailMuted, fontSize = 13.sp)
+   metric?.takeIf { it.available }?.let { Text("${if (live) "In use now" else "Last reported"}: CPU ${clusterPercentage(it.cpuPercent)} · memory ${clusterPercentage(nodeMemory(it))}", color = DetailMuted, fontSize = 12.sp) }
+  }
+  @Composable fun pods(modifier: Modifier) = Column(modifier) {
+   SectionLabel("Workloads · problems first", Modifier.padding(bottom = 4.dp))
+   if (ordered.isEmpty()) Text("No pods reported", color = DetailMuted, fontSize = 13.sp)
+   ordered.take(6).forEachIndexed { index, pod ->
+    if (index > 0) HorizontalDivider(color = DeskColors.raised)
+    val restarts = pod.optInt("restarts")
+    Row(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open pod") { openPod(pod.optString("namespace"), pod.optString("name")) }.heightIn(min = 44.dp).padding(vertical = 6.dp),
+     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+     StateMark(if (!live) DomainHealth.Unknown else if (troubled(pod)) DomainHealth.Warning else DomainHealth.Healthy)
+     Text("${pod.optString("namespace")}/${pod.optString("name")}", Modifier.weight(1f), color = DetailPaper, fontSize = 13.sp, fontFamily = GeistMono, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+     Text(if (troubled(pod)) "${pod.optInt("ready")}/${pod.optInt("containers")} ready" else if (restarts > 0) "$restarts restart${if (restarts == 1) "" else "s"}" else "Ready",
+      color = if (troubled(pod)) Glance.warnText else DetailMuted, fontSize = 13.sp, maxLines = 1)
+    }
+   }
+   if (ordered.size > 6) DeskAction("All ${ordered.size} pods", modifier = Modifier.padding(top = 6.dp), click = allWorkloads)
+  }
+  if (wide) Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) { allocated(Modifier.width(300.dp)); pods(Modifier.weight(1f)) }
+  else { allocated(Modifier.fillMaxWidth()); pods(Modifier.fillMaxWidth()) }
+ }
+}

@@ -16,26 +16,72 @@ import dev.olympus.desk.data.*
 import org.json.JSONObject
 
 @Composable internal fun CompanionPanel(title:String,content:@Composable ColumnScope.()->Unit){
- Column(Modifier.fillMaxWidth().padding(vertical=4.dp).clip(RoundedCornerShape(24.dp)).background(DeskColors.surface).padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-  if (title.isNotEmpty()) Text(title,color=DeskColors.muted,fontSize=12.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
+ Column(Modifier.fillMaxWidth().padding(vertical=4.dp).clip(RoundedCornerShape(14.dp)).background(DeskColors.surface).padding(horizontal=16.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+  if (title.isNotEmpty()) SectionLabel(title)
   content()
  }
 }
 
+/** Up to 200 recent lines from one container of a pod, read-only. */
+@Composable internal fun PodLogs(namespace: String, pod: String, startWithPrevious: Boolean = false, initialContainer: String = "") {
+ val context = LocalContext.current
+ var containers by remember(namespace, pod) { mutableStateOf<List<String>?>(null) }
+ var container by androidx.compose.runtime.saveable.rememberSaveable(namespace, pod, initialContainer) { mutableStateOf(initialContainer) }
+ var previous by androidx.compose.runtime.saveable.rememberSaveable(namespace, pod) { mutableStateOf(startWithPrevious) }
+ var refresh by remember { mutableIntStateOf(0) }
+ var log by remember(namespace, pod) { mutableStateOf<String?>(null) }
+ var failed by remember(namespace, pod) { mutableStateOf(false) }
+ var collected by remember { mutableStateOf("") }
+ fun encoded(value: String) = java.net.URLEncoder.encode(value, "UTF-8")
+ LaunchedEffect(namespace, pod, container, previous, refresh) {
+  log = null; failed = false
+  try {
+   val pair = Pairing.read(context) ?: error("Not paired")
+   val identity = "namespace=${encoded(namespace)}&pod=${encoded(pod)}"
+   suspend fun fetch(path: String) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { JSONObject(LiveRepository.request(pair, path)) }
+   if (containers == null) {
+    val data = fetch("/v1/workload?$identity")
+    containers = listOf("containers", "initContainers").flatMap { key -> data.optJSONArray(key).let { list -> List(list?.length() ?: 0) { list!!.getJSONObject(it).optString("Name") } } }
+   }
+   if (container.isBlank()) { container = containers.orEmpty().firstOrNull() ?: error("No containers"); return@LaunchedEffect }
+   val result = fetch("/v1/workload/logs?$identity&container=${encoded(container)}&previous=$previous")
+   collected = result.optString("collectedAt"); log = result.optString("text")
+  } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { failed = true }
+ }
+ PodLogsContent(containers.orEmpty(), container, previous, log, failed, collected, { container = it }, { previous = it }) { refresh++ }
+}
+
+@Composable internal fun PodLogsContent(containers: List<String>, container: String, previous: Boolean, log: String?, failed: Boolean, collected: String, chooseContainer: (String) -> Unit, choosePrevious: (Boolean) -> Unit, refresh: () -> Unit) {
+ Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+  if (containers.size > 1) DeskSegments(containers, container, chooseContainer)
+  DeskSegments(listOf("Current", "Previous"), if (previous) "Previous" else "Current", { choosePrevious(it == "Previous") }, refresh)
+  when {
+   failed -> DeskEmpty("Logs unavailable", if (previous) "There may be no previous container, or the pod is gone." else "The container may not have started, or the pod is gone.")
+   log == null -> Text("Loading logs…", color = DeskColors.muted, fontSize = 13.sp)
+   log.isBlank() -> DeskEmpty("No log lines in the last hour")
+   else -> {
+    androidx.compose.foundation.text.selection.SelectionContainer {
+     Text(log, Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()), color = Glance.unknown, fontSize = 12.sp, lineHeight = 18.sp, fontFamily = GeistMono)
+    }
+    Text("Up to 200 lines · ${localTime(collected)} · read-only", color = DeskColors.muted, fontSize = 12.sp)
+   }
+  }
+ }
+}
+
 /** On-demand bounded inspection; pod environment and secrets are never requested. */
-@Composable internal fun WorkloadScreen(route:String,open:(String)->Unit){
+@Composable internal fun WorkloadScreen(target:String,open:(String)->Unit){
+ // "#logs" and "#previous" open the logs straight away, the latter from the container that last crashed.
+ val route=target.substringBefore('#');val aim=target.substringAfter('#',"")
  val context=LocalContext.current
  val namespace=route.substringBefore('@').substringBefore('/')
  val name=route.substringBefore('@').substringAfter('/')
  var data by remember(route){mutableStateOf<JSONObject?>(null)}
  var failed by remember(route){mutableStateOf(false)}
  var refresh by remember{mutableIntStateOf(0)}
- var section by androidx.compose.runtime.saveable.rememberSaveable(route){mutableStateOf("Containers")}
+ var section by androidx.compose.runtime.saveable.rememberSaveable(route){mutableStateOf(if(aim.isBlank())"Containers" else "Logs")}
  var container by androidx.compose.runtime.saveable.rememberSaveable(route){mutableStateOf("")}
- var previous by androidx.compose.runtime.saveable.rememberSaveable(route){mutableStateOf(false)}
- var logRefresh by remember{mutableIntStateOf(0)}
  var log by remember(route){mutableStateOf<String?>(null)}
- var logError by remember{mutableStateOf(false)}
  var collected by remember{mutableStateOf("")}
  fun encoded(v:String)=java.net.URLEncoder.encode(v,"UTF-8")
  val identity="namespace=${encoded(namespace)}&pod=${encoded(name)}"
@@ -63,10 +109,7 @@ import org.json.JSONObject
    }
   }
   "Logs"->{
-   if(containers.isNotEmpty())DeskSegments(containers.map{it.optString("Name")},container,{container=it})
-   DeskSegments(listOf("Current","Previous"),if(previous)"Previous"else"Current",{previous=it=="Previous"}){logRefresh++}
-   LaunchedEffect(route,container,previous,logRefresh){log=null;logError=false;if(container.isNotBlank())try{val pair=Pairing.read(context)?:error("Not paired");val result=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){JSONObject(LiveRepository.request(pair,"/v1/workload/logs?$identity&container=${encoded(container)}&previous=$previous"))};log=result.optString("text");collected=result.optString("collectedAt")}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){logError=true}}
-   when{logError->{DeskEmpty("Logs unavailable",if(previous)"No previous container logs, or the pod has terminated."else"The container may not have started, or access is unavailable.");DeskAction("Retry"){logRefresh++}};log==null->Text("Loading logs…",color=DeskColors.muted);log!!.isBlank()->DeskEmpty("No log lines in the last hour");else->{Text("Up to 200 lines · ${localTime(collected)}",color=DeskColors.muted,fontSize=11.sp);androidx.compose.foundation.text.selection.SelectionContainer{Text(log!!,color=DeskColors.text,fontSize=11.sp,lineHeight=16.sp,fontFamily=GeistMono,modifier=Modifier.fillMaxWidth().background(DeskColors.surface,RoundedCornerShape(12.dp)).padding(12.dp))}}}
+   PodLogs(namespace,name,startWithPrevious=aim=="previous",initialContainer=container)
   }
   else->{val related=(LiveRepository.active+LiveRepository.events).distinctBy{it.id}.filter{it.namespace==namespace&&it.pod==name};if(related.isEmpty())DeskEmpty("No related activity");related.forEach{event->EventRow(event){open("event:${event.id}")}}}
  }

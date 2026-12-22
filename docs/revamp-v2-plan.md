@@ -92,8 +92,8 @@ is thin; a problem arc is thick, coloured, and carries its shape glyph. An unkno
 | 1 | Rename to Iris: label, icon, strings, widgets, docs, repo | Done (#13; homelab-ops #485) |
 | 2 | Theme tokens + Geist; Iris ring component | Done (colours #15; fonts and ring with phase 3) |
 | 3 | Glance v2: all clear, needs you, night, stale, portrait | Done (#18) |
-| 4 | Navigation rail, Attention, Incident, action sheet | PR open. Storage and Changes join the rail in phases 6 and 7 |
-| 5 | Cluster, Node, App, Services restyle | Not started |
+| 4 | Navigation rail, Attention, Incident, action sheet | Done (#19). Storage and Changes join the rail in phases 6 and 7 |
+| 5 | Cluster, Node, App, Services restyle | PR open |
 | 6 | Storage screen + collector + churn/filling chores | Not started |
 | 7 | Changes screen + feed + incident link | Not started |
 | 1b | Simple connect: address + token, verified before saving; QR pairing removed | Done (#14) |

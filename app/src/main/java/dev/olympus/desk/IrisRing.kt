@@ -1,5 +1,7 @@
 package dev.olympus.desk
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -128,3 +130,13 @@ internal fun IrisRing(health: Map<LabDomain, DomainHealth>, night: Boolean, modi
 }
 
 private const val GAP_DEGREES = 5f
+
+/** The ring's shapes at row size: circle healthy, square warning, triangle critical, dashed ring unknown. */
+@Composable
+internal fun StateMark(state: DomainHealth, side: androidx.compose.ui.unit.Dp = 12.dp) {
+    if (state == DomainHealth.Warning || state == DomainHealth.Critical) { SeverityDot(state == DomainHealth.Critical, side); return }
+    Canvas(Modifier.size(side)) {
+        if (state == DomainHealth.Healthy) drawCircle(Glance.ok, size.minDimension * .42f)
+        else drawCircle(Color(0xFF8A939E), size.minDimension * .4f, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.5.dp.toPx(), 2.dp.toPx()))))
+    }
+}

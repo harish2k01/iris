@@ -52,11 +52,7 @@ internal fun historyEdges(points:List<MetricSample>,step:Long):List<Pair<MetricS
  LaunchedEffect(query,range,refresh){
   loading=true;failed=false;frame=null
   try{
-   val pair=Pairing.read(context)?:error("Pairing required")
-   val json=withContext(Dispatchers.IO){JSONObject(LiveRepository.request(pair,"/v1/metrics/history?$query&range=$range"))}
-   val list=json.getJSONArray("series")
-   val series=(0 until list.length()).map{i->val item=list.getJSONObject(i);val values=item.getJSONArray("points");HistoricalSeries(item.getString("name"),item.getString("unit"),(0 until values.length()).map{j->val point=values.getJSONObject(j);MetricSample(point.getLong("time"),if(point.isNull("value"))null else point.optDouble("value").toFloat().takeIf{it.isFinite()})})}
-   frame=HistoricalFrame(json.getLong("start"),json.getLong("end"),json.getLong("step"),series)
+   frame=fetchHistory(context,query,range)
   }catch(e:CancellationException){throw e}catch(_:Exception){failed=true}finally{loading=false}
  }
  @Composable fun filters() {
@@ -225,5 +221,64 @@ private fun changeMarkers(markerSeries: List<HistoricalSeries>): List<ChangeMark
   if (!cluster) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(time(frame.start),color=DeskColors.muted,fontSize=10.sp);Text(time(frame.end),color=DeskColors.muted,fontSize=10.sp)}
   if(state)Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(12.dp)){listOf("Up" to DeskColors.green,"Down" to Color(0xFFEF9DA5),"Pending" to DeskColors.apricot,"Maintenance" to DeskColors.lilac).forEach{(label,color)->Text(label,color=color,fontSize=11.sp)}}
   selected?.let{Text("Sample · ${time(it.time)} · ${reading(it.value)}",color=DeskColors.muted,fontSize=10.sp)}
+ }
+}
+
+private suspend fun fetchHistory(context: android.content.Context, query: String, range: String): HistoricalFrame {
+ val pair=Pairing.read(context)?:error("Pairing required")
+ val json=withContext(Dispatchers.IO){JSONObject(LiveRepository.request(pair,"/v1/metrics/history?$query&range=$range"))}
+ val list=json.getJSONArray("series")
+ val series=(0 until list.length()).map{i->val item=list.getJSONObject(i);val values=item.getJSONArray("points");HistoricalSeries(item.getString("name"),item.getString("unit"),(0 until values.length()).map{j->val point=values.getJSONObject(j);MetricSample(point.getLong("time"),if(point.isNull("value"))null else point.optDouble("value").toFloat().takeIf{it.isFinite()})})}
+ return HistoricalFrame(json.getLong("start"),json.getLong("end"),json.getLong("step"),series)
+}
+
+/** A cluster metric at a glance: the current figure over its recent history. Opens the full chart. */
+@Composable internal fun TrendCard(metric: String, label: String, current: Float?, capacity: String, range: String, modifier: Modifier, open: () -> Unit) {
+ val context = LocalContext.current
+ var frame by remember(metric, range) { mutableStateOf<HistoricalFrame?>(null) }
+ var failed by remember(metric, range) { mutableStateOf(false) }
+ LaunchedEffect(metric, range) {
+  while (true) {
+   try { frame = fetchHistory(context, "kind=cluster-$metric", range); failed = false }
+   catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true }
+   delay(60_000)
+  }
+ }
+ val series = frame?.series.orEmpty()
+ val markers = changeMarkers(series.filter { it.unit.endsWith("-marker") })
+ val note = when {
+  failed -> if (frame == null) "History unavailable" else "History is out of date"
+  frame == null -> "Loading history…"
+  markers.isEmpty() -> "No syncs or restarts in this range"
+  else -> "${if (markers.first().sync) "Dashed: sync" else "Dashed: restart"} · ${markers.first().name}" + if (markers.size > 1) " +${markers.size - 1}" else ""
+ }
+ TrendCardContent(label, current, capacity, note, series.firstOrNull { !it.unit.endsWith("-marker") }?.points.orEmpty(), frame?.let { Triple(it.start, it.end, it.step) },
+  markers.map { it.time to it.sync }, modifier, open)
+}
+
+@Composable internal fun TrendCardContent(
+ label: String, current: Float?, capacity: String, note: String, points: List<MetricSample>, span: Triple<Long, Long, Long>?,
+ markers: List<Pair<Long, Boolean>>, modifier: Modifier, open: () -> Unit
+) {
+ Column(modifier.clip(RoundedCornerShape(14.dp)).background(DeskColors.surface)
+  .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open $label history", onClick = open).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+   SectionLabel(label, Modifier.weight(1f))
+   Text(clusterPercentage(current), color = DeskColors.text, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
+   Text(capacity, color = DeskColors.muted, fontSize = 13.sp, maxLines = 1)
+  }
+  val line = DeskColors.blue; val grid = DeskColors.raised; val warm = DeskColors.apricot
+  Canvas(Modifier.fillMaxWidth().height(44.dp)) {
+   drawLine(grid, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+   val (start, end, step) = span ?: return@Canvas
+   val width = (end - start).coerceAtLeast(1).toFloat()
+   val top = maxOf(100f, points.maxOfOrNull { it.value ?: 0f } ?: 0f)
+   fun x(time: Long) = (time - start) / width * size.width
+   fun y(value: Float) = size.height * (1 - value.coerceIn(0f, top) / top)
+   markers.forEach { (time, sync) -> drawLine((if (sync) line else warm).copy(alpha = .6f), Offset(x(time), 0f), Offset(x(time), size.height), 1.dp.toPx(),
+    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))) }
+   historyEdges(points, step).forEach { (a, b) -> drawLine(line, Offset(x(a.time), y(a.value!!)), Offset(x(b.time), y(b.value!!)), 2.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round) }
+  }
+  Text(note, color = DeskColors.muted, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
  }
 }

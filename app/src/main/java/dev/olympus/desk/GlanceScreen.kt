@@ -132,8 +132,8 @@ internal fun incidentCardLimit(height: Float, fontScale: Float): Int =
 
 /** Severity mark: triangle for critical, square for warning, matching the ring. */
 @Composable
-internal fun SeverityDot(critical: Boolean) {
-    Canvas(Modifier.size(14.dp)) {
+internal fun SeverityDot(critical: Boolean, side: Dp = 14.dp) {
+    Canvas(Modifier.size(side)) {
         if (critical) drawPath(Path().apply { moveTo(size.width / 2, 0f); lineTo(size.width, size.height * .92f); lineTo(0f, size.height * .92f); close() }, Glance.crit)
         else drawRoundRect(Glance.warn, Offset(size.width * .07f, size.height * .07f),
             androidx.compose.ui.geometry.Size(size.width * .86f, size.height * .86f), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
