@@ -33,6 +33,21 @@ class GlanceTest {
         assertEquals("Sonarr is down", title("Sonarr is down"))
     }
 
+    @Test fun alertNamesBecomeWords() {
+        assertEquals("Argo CD app out of sync", plainAlertName("ArgoCDAppOutOfSync"))
+        assertEquals("Longhorn disk filling", plainAlertName("LonghornDiskFilling"))
+        assertEquals("Pod crash looping", plainAlertName("KubePodCrashLooping"))
+        assertEquals("API down", plainAlertName("KubeAPIDown"))
+        assertEquals("Watchdog", plainAlertName("Watchdog"))
+        assertEquals("Sonarr is down", plainAlertName("Sonarr is down"))
+    }
+
+    @Test fun argoIncidentsSayWhatIsWrong() {
+        fun title(text: String) = glanceTitle(LabEvent("Argo CD", text, "", "Warning", id = "app:x", state = "Firing"))
+        assertEquals("firefly-mcp out of sync", title("firefly-mcp · Healthy / OutOfSync"))
+        assertEquals("ghost degraded", title("ghost · Degraded / OutOfSync"))
+    }
+
     @Test fun incidentCardsNeverOverflow() {
         assertEquals(3, incidentCardLimit(324f, 1f))
         assertEquals(2, incidentCardLimit(325f, 1.2f))

@@ -21,6 +21,7 @@ Design canvas (all screens): https://claude.ai/artifact/CCCRNeenwimTcfMFzc8ZVs Â
 - **Services:** monitors with problems first, then slowest (amber above 500 ms), then a card per media tool.
 - **Storage:** every Longhorn volume with its use, 7-day growth, writes per day and state, problems first. Heavy writes and volumes about to fill wait in Later.
 - **Changes:** the last 7 days of Argo CD syncs, rollouts and container restarts, by day, with chart and image versions and a link to the commit. An incident shows what changed near it in the two hours before.
+- **Brightness:** follows the room on every screen, drops to the minimum for the night view and rises for incidents.
 - **Settings:** display, this phone, notifications and the backend's own health: version, history size and how much it wrote in the last day, amber above 200 MB.
 - **Widgets:** the ring with a tick, a count or a question mark. A widget says Unknown once its figures are more than 45 minutes old.
 

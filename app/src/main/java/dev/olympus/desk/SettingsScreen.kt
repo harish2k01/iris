@@ -192,7 +192,14 @@ internal fun SettingsOverview(
     SettingsRange("Ends", "%02d:00".format(end), end.toFloat(), 4f..10f, 5) { end = it.roundToInt(); prefs.edit().putInt("nightEnd", end).apply() }
    }
    SettingsDivider(); stored("wakeOnCritical", "Wake on critical", "A critical incident ends the night view")
-   SettingsDivider(); stored("followRoomLight", "Follow room light")
+   SettingsDivider()
+   var automatic by remember { mutableStateOf(prefs.getBoolean("followRoomLight", true)) }
+   var level by remember { mutableIntStateOf(prefs.getInt("brightnessLevel", 0)) }
+   SettingsToggle("Iris sets the brightness", if (automatic) "Follows the room, and brightens when something needs you" else "The phone decides, except in the night view", automatic) { automatic = it; prefs.edit().putBoolean("followRoomLight", it).apply() }
+   if (automatic) Box(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp)) {
+    val levels = listOf("Dimmer", "Normal", "Brighter")
+    DeskSegments(levels, levels[level.coerceIn(-1, 1) + 1], { level = levels.indexOf(it) - 1; prefs.edit().putInt("brightnessLevel", level).apply() })
+   }
    SettingsDivider(); stored("burnIn", "Shift pixels every minute", "Protects the screen from burn-in")
    SettingsDivider(); SettingsToggle("Keep screen awake", "", awake, setAwake)
    SettingsDivider(); SettingsToggle("Reduce motion", "", reduced, setReduced)

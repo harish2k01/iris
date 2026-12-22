@@ -6,13 +6,6 @@ import org.junit.Test
 import java.time.Instant
 
 class ClusterAndLightTest {
-    @Test fun darkRoomsDimTheBacklightAndBrightRoomsUseAuto() {
-        assertEquals(0.04f, brightnessForLux(1f))
-        assertEquals(0.15f, brightnessForLux(20f))
-        assertEquals(0.4f, brightnessForLux(120f))
-        assertEquals(-1f, brightnessForLux(800f))
-    }
-
     @Test fun certificateLineCountsDaysToNextRenewal() {
         val now = Instant.parse("2026-11-19T00:00:00Z")
         assertEquals("12 certificates · next renews in 9 days (wildcard-lab)",

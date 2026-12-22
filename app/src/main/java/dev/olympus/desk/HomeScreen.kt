@@ -85,7 +85,7 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
  var keepAwake by remember{mutableStateOf(prefs.getBoolean("keepAwake",true))}
  var showTests by remember{mutableStateOf(prefs.getBoolean("showTests",false))}
  DisposableEffect(keepAwake){val window=(context as? Activity)?.window;if(keepAwake)window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)else window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);onDispose{}}
- BackHandler(detail.isNotEmpty()){backDetail()}
+ BackHandler(detail.isNotEmpty() || (tab != "Home" && !settings)) { if (detail.isNotEmpty()) backDetail() else tab = "Home" }
  CompositionLocalProvider(LocalReducedMotion provides reducedMotion,LocalShowTests provides showTests){
  var lastInteraction by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
  var touchInProgress by remember { mutableStateOf(false) }
@@ -96,6 +96,7 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
    tab = "Home"; detail = ""; detailHistory = arrayListOf()
   }
  }
+ ScreenBrightness(prefs, glance = tab == "Home" && detail.isEmpty() && !settings)
  if (tab == "Home" && detail.isEmpty() && !settings) {
   GlanceScreen(
    wide = wide,

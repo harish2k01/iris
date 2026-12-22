@@ -27,4 +27,15 @@ class DeskVerdictTest {
         assertEquals(Verdict.Critical, verdict.verdict)
         assertEquals(listOf(critical, warning), verdict.incidents)
     }
+
+    @Test fun anAppGetsAFewMinutesToSettleUnlessItIsDegraded() {
+        val now = java.time.Instant.parse("2026-12-23T00:10:00Z")
+        fun app(title: String, time: String, id: String = "app:loki") = isSettling(LabEvent("Argo CD", title, "", "Warning", id = id, time = time, state = "Firing"), now)
+        assertEquals(true, app("loki · Progressing / Synced", "2026-12-23T00:08:00Z"))
+        assertEquals(true, app("loki · Healthy / OutOfSync", "2026-12-23T00:06:00Z"))
+        assertEquals(false, app("loki · Healthy / OutOfSync", "2026-12-23T00:04:00Z"))
+        assertEquals(false, app("loki · Degraded / Synced", "2026-12-23T00:09:00Z"))
+        assertEquals(false, app("loki · Progressing / Synced", ""))
+        assertEquals(false, app("Sonarr is down", "2026-12-23T00:09:00Z", "monitor:1"))
+    }
 }

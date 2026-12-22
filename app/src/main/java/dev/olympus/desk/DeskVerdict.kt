@@ -61,7 +61,16 @@ internal fun currentVerdict(): VerdictState {
         val age = LiveRepository.observedAt[name]?.let { observationAgeSeconds(it, now) }
         available && classifyFreshness(age) != Freshness.Stale
     }
-    return resolveVerdict(LiveRepository.state, verifiedSources, LiveRepository.active.filterNot { Snoozes.isSnoozed(it) })
+    return resolveVerdict(LiveRepository.state, verifiedSources, LiveRepository.active.filterNot { Snoozes.isSnoozed(it) || isSettling(it, now) })
+}
+
+private const val SETTLING_SECONDS = 5 * 60L
+
+/** An application that is out of sync or progressing for a few minutes is an ordinary deploy. One that is degraded is not. */
+internal fun isSettling(event: LabEvent, now: java.time.Instant): Boolean {
+    if (event.state != "Firing" || !event.id.startsWith("app:")) return false
+    val health = event.title.substringAfter(" · ", "").substringBefore(" / ")
+    return health in setOf("Healthy", "Progressing") && (observationAgeSeconds(event.time, now) ?: Long.MAX_VALUE) < SETTLING_SECONDS
 }
 
 @Composable
