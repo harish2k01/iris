@@ -24,4 +24,18 @@ class GlanceTest {
         assertEquals("1 needs you", glanceHeadline(VerdictState(Verdict.Attention, listOf(firing("warning", "a")))))
         assertEquals("2 need you", glanceHeadline(VerdictState(Verdict.Critical, listOf(firing("critical", "a"), firing("warning", "b")))))
     }
+
+    @Test fun titlesReadFromAcrossTheRoom() {
+        fun title(text: String) = glanceTitle(LabEvent("Kubernetes", text, "", "Warning", state = "Firing"))
+        assertEquals("jellyfin crash-looping", title("CrashLoopBackOff · jellyfin-7c9d4b8f6-xk2lp"))
+        assertEquals("media-postgres-1 crash-looping", title("CrashLoopBackOff · media-postgres-1"))
+        assertEquals("Volume filling up", title("KubePersistentVolumeFillingUp"))
+        assertEquals("Sonarr is down", title("Sonarr is down"))
+    }
+
+    @Test fun incidentCardsNeverOverflow() {
+        assertEquals(3, incidentCardLimit(324f, 1f))
+        assertEquals(2, incidentCardLimit(325f, 1.2f))
+        assertEquals(1, incidentCardLimit(120f, 1f))
+    }
 }

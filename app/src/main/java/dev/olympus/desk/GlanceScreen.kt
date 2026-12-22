@@ -6,28 +6,36 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.olympus.desk.data.*
 import kotlinx.coroutines.delay
@@ -35,14 +43,6 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 /** Glance palette: always dark, tuned for an always-on panel read from a distance. */
-@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
-internal val SpaceGrotesk = androidx.compose.ui.text.font.FontFamily(
-    listOf(400, 500, 600, 700).map { w ->
-        androidx.compose.ui.text.font.Font(R.font.space_grotesk, FontWeight(w),
-            variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)))
-    }
-)
-
 internal object Glance {
     val ground = Color(0xFF0B0D10)
     val surface = Color(0xFF14181D)
@@ -115,91 +115,308 @@ private fun GlanceMark(verdict: Verdict, size: Dp) {
     }
 }
 
-/** Severity dot: circle for critical, square for warning, so state never rests on colour alone. */
+private val podSuffix = Regex("-[a-z0-9]{6,10}-[a-z0-9]{5}$")
+
+/** The incident in as few words as possible: pod hashes and alert names don't read from across a room. */
+internal fun glanceTitle(event: LabEvent): String = when {
+    event.title.startsWith("CrashLoopBackOff · ") -> event.title.substringAfter(" · ").replace(podSuffix, "") + " crash-looping"
+    event.title == "KubePersistentVolumeFillingUp" -> "Volume filling up"
+    else -> incidentTitle(event)
+}
+
+/** How many incident cards fit under the verdict in [height] dp; the rest are counted in "+N more". */
+internal fun incidentCardLimit(height: Float, fontScale: Float): Int =
+    ((height - 12 - 84 * fontScale) / (24 + 48.5f * fontScale)).toInt().coerceIn(1, 3)
+
+/** Severity mark: triangle for critical, square for warning, matching the ring. */
 @Composable
 private fun SeverityDot(critical: Boolean) {
-    Box(Modifier.size(12.dp).clip(if (critical) RoundedCornerShape(6.dp) else RoundedCornerShape(2.dp))
-        .background(if (critical) Glance.crit else Glance.warn))
+    Canvas(Modifier.size(14.dp)) {
+        if (critical) drawPath(Path().apply { moveTo(size.width / 2, 0f); lineTo(size.width, size.height * .92f); lineTo(0f, size.height * .92f); close() }, Glance.crit)
+        else drawRoundRect(Glance.warn, Offset(size.width * .07f, size.height * .07f),
+            androidx.compose.ui.geometry.Size(size.width * .86f, size.height * .86f), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+    }
+}
+
+/** One domain's headline figure; [value] is null when it hasn't been reported. */
+internal data class DomainFigure(val domain: LabDomain, val value: String?, val suffix: String = "")
+
+/** Everything the glance draws, so the layouts can be rendered without a backend. */
+internal data class GlanceModel(
+    val clock: String,
+    val date: String,
+    val cluster: String,
+    val state: VerdictState,
+    val sub: String,
+    val health: Map<LabDomain, DomainHealth>,
+    val figures: List<DomainFigure>,
+    val ages: Map<String, String>,
+    val later: List<String>,
+    val live: Boolean,
+    val liveText: String,
+    val cpu: String,
+    val memory: String
+)
+
+@Composable
+private fun DomainTile(figure: DomainFigure, health: DomainHealth, modifier: Modifier) {
+    val shape = RoundedCornerShape(14.dp)
+    val unknown = health == DomainHealth.Unknown
+    val value = figure.value ?: "—"
+    Column(
+        modifier.clip(shape)
+            .then(if (unknown) Modifier.drawBehind {
+                drawRoundRect(Color(0xFF4A535E), cornerRadius = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx()),
+                    style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))))
+            } else Modifier.background(Glance.surface))
+            .padding(horizontal = 14.dp, vertical = 11.dp)
+            .clearAndSetSemantics { contentDescription = "${figure.domain.label}: $value${figure.suffix}${if (unknown) ", unconfirmed" else ""}" },
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(figure.domain.label.uppercase(), color = Glance.muted, fontSize = 12.sp, letterSpacing = .5.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+        Text(buildAnnotatedString {
+            append(value)
+            if (figure.value != null && figure.suffix.isNotEmpty()) {
+                if (figure.suffix.startsWith("/")) withStyle(SpanStyle(color = Glance.faint)) { append(figure.suffix) }
+                else withStyle(SpanStyle(color = Glance.muted, fontSize = 14.sp, fontWeight = FontWeight.Medium)) { append(figure.suffix) }
+            }
+        }, color = if (unknown) Glance.muted else Glance.text, fontSize = 30.sp, lineHeight = 34.sp,
+            fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, style = LocalTextStyle.current.copy(fontFeatureSettings = TabularNumbers))
+    }
 }
 
 @Composable
-private fun Vital(label: String, value: String, of: String?, stale: Boolean, modifier: Modifier) {
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        modifier.clip(shape)
-            .then(if (stale) Modifier.border(1.dp, Color(0xFF3A424B), shape) else Modifier.background(Glance.surface))
-            .padding(horizontal = 18.dp, vertical = 14.dp)
-            .semantics { contentDescription = "$label $value${of?.let { " of $it" } ?: ""}" },
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(label.uppercase(), color = Glance.muted, fontSize = 13.sp, letterSpacing = .5.sp)
-        Text(buildAnnotatedString {
-            append(value)
-            if (of != null) withStyle(SpanStyle(color = Glance.faint)) { append("/$of") }
-        }, color = if (stale) Glance.muted else Glance.text, fontFamily = SpaceGrotesk, fontSize = 38.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+private fun DomainTiles(model: GlanceModel, columns: Int, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        model.figures.chunked(columns).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { DomainTile(it, model.health[it.domain] ?: DomainHealth.Unknown, Modifier.weight(1f)) }
+            }
+        }
     }
 }
 
 @Composable
 private fun IncidentCard(event: LabEvent, age: String, large: Boolean, open: () -> Unit) {
     val critical = isCritical(event)
-    val sub = listOf(event.namespace, event.node.takeIf { it.isNotBlank() }?.let { "on $it" }, event.kind.lowercase())
-        .filterNotNull().filter(String::isNotBlank).joinToString(" · ")
+    val where = listOf(event.node, event.kind.lowercase()).filter(String::isNotBlank).joinToString(" · ")
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
             .background(if (critical) Glance.critSurface else Glance.warnSurface)
             .clickable(role = Role.Button, onClickLabel = "Open incident", onClick = open)
-            .padding(horizontal = 20.dp, vertical = if (large) 16.dp else 12.dp),
+            .padding(horizontal = 18.dp, vertical = if (large) 14.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         SeverityDot(critical)
         Column(Modifier.weight(1f)) {
-            Text(incidentTitle(event), color = Glance.text, fontFamily = SpaceGrotesk, fontSize = if (large) 24.sp else 20.sp,
+            Text(glanceTitle(event), color = Glance.text, fontSize = if (large) 22.sp else 19.sp, lineHeight = if (large) 28.sp else 24.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (sub.isNotBlank()) Text(sub, color = if (critical) Color(0xFFE6B3AD) else Color(0xFFE3C79A),
-                fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (event.namespace.isNotBlank() || where.isNotBlank()) Text(buildAnnotatedString {
+                if (event.namespace.isNotBlank()) {
+                    withStyle(SpanStyle(fontFamily = GeistMono, fontSize = 13.sp)) { append(event.namespace) }
+                    if (where.isNotBlank()) append(" · ")
+                }
+                append(where)
+            }, color = if (critical) Color(0xFFE6B3AD) else Color(0xFFE3C79A), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (age.isNotBlank()) Text(age, color = if (critical) Color(0xFFFFB3AB) else Glance.warnText, fontFamily = SpaceGrotesk, fontSize = 22.sp)
+        if (age.isNotBlank()) Text(age, color = if (critical) Color(0xFFFFB3AB) else Glance.warnText, fontSize = 20.sp, maxLines = 1)
     }
 }
 
-private data class GlanceFigures(
-    val nodesReady: String, val nodesTotal: String,
-    val appsSynced: String, val appsTotal: String,
-    val servicesUp: String, val servicesTotal: String,
-    val cpu: String, val memory: String
-)
+/** The clock inside the ring. Text scales with the ring, not with the system font size, so it always fits. */
+@Composable
+private fun RingClock(model: GlanceModel, side: Dp) {
+    val density = LocalDensity.current
+    fun scaled(fraction: Float) = with(density) { (side * fraction).toSp() }
+    val affected = model.health.filterValues { it == DomainHealth.Warning || it == DomainHealth.Critical }.keys.map { it.label }
+    val below = when {
+        affected.isEmpty() -> model.date
+        affected.size <= 2 -> affected.joinToString(" · ")
+        else -> "${affected.first()} +${affected.size - 1}"
+    }
+    Box(Modifier.size(side), contentAlignment = Alignment.Center) {
+        IrisRing(model.health, night = false, Modifier.fillMaxSize())
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (model.cluster.isNotBlank()) Text(model.cluster, color = Glance.iris, fontSize = scaled(.047f), lineHeight = scaled(.06f), fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(model.clock, color = Glance.text, fontSize = scaled(.27f), lineHeight = scaled(.29f), letterSpacing = (-.02).em, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, softWrap = false, style = LocalTextStyle.current.copy(fontFeatureSettings = TabularNumbers))
+            Text(below, color = Glance.muted, fontSize = scaled(.055f), lineHeight = scaled(.07f), maxLines = 1)
+        }
+    }
+}
 
-private fun figures(): GlanceFigures {
+@Composable
+private fun VerdictLine(model: GlanceModel, headSize: TextUnit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+        GlanceMark(model.state.verdict, 44.dp)
+        Column {
+            Text(glanceHeadline(model.state), color = glanceAccent(model.state.verdict), fontSize = headSize, fontWeight = FontWeight.Bold,
+                lineHeight = headSize * 1.1f, maxLines = 1, softWrap = false)
+            Text(model.sub, color = Glance.muted, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun Incidents(model: GlanceModel, max: Int, open: (LabEvent) -> Unit) {
+    val incidents = model.state.incidents
+    Column(verticalArrangement = Arrangement.spacedBy(if (incidents.size <= 2) 12.dp else 8.dp)) {
+        incidents.take(max).forEach { IncidentCard(it, model.ages[it.id].orEmpty(), incidents.size <= 2) { open(it) } }
+        val more = (incidents.size - max).takeIf { it > 0 }?.let { "+$it more" }
+        if (more != null || model.later.isNotEmpty()) Text(buildAnnotatedString {
+            if (more != null) withStyle(SpanStyle(color = Glance.unknown, fontWeight = FontWeight.SemiBold)) { append(more) }
+            if (more != null && model.later.isNotEmpty()) append("   ")
+            if (model.later.isNotEmpty()) {
+                withStyle(SpanStyle(color = Glance.unknown, fontWeight = FontWeight.SemiBold)) { append("Later") }
+                append(" · " + model.later.take(2).joinToString(" · "))
+            }
+        }, color = Glance.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
+    }
+}
+
+@Composable
+private fun LiveStrip(model: GlanceModel, wide: Boolean) {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Glance.line))
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp))
+                .then(if (model.live) Modifier.background(Glance.ok) else Modifier.border(1.5.dp, Glance.muted, RoundedCornerShape(4.dp))))
+            Text(model.liveText, color = Glance.muted, fontSize = 14.sp, maxLines = 1)
+        }
+        if (wide && model.live) {
+            if (model.state.incidents.isEmpty()) {
+                StripFigure("CPU", model.cpu)
+                StripFigure("Memory", model.memory)
+            } else model.figures.filter { it.suffix.startsWith("/") && it.value != null }.forEach { StripFigure(it.domain.label, it.value + it.suffix) }
+        }
+        if (model.later.isNotEmpty()) Text("${model.later.size} for later", color = Glance.muted, fontSize = 14.sp, maxLines = 1)
+        Spacer(Modifier.weight(1f))
+        Text("iris", color = Glance.iris, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .5.sp)
+    }
+}
+
+@Composable
+private fun StripFigure(label: String, value: String) {
+    Text(buildAnnotatedString {
+        append("$label ")
+        withStyle(SpanStyle(color = Glance.text, fontWeight = FontWeight.SemiBold)) { append(value) }
+    }, color = Glance.muted, fontSize = 14.sp, maxLines = 1)
+}
+
+/** The day glance. Landscape puts the ring beside the verdict; portrait stacks them. */
+@Composable
+internal fun GlanceContent(model: GlanceModel, wide: Boolean, shift: Dp, openIncident: (LabEvent) -> Unit, openAttention: () -> Unit) {
+    // The glance is already sized for a distance; very large system text would only push figures off it.
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.2f))) {
+        GlanceLayout(model, wide, shift, openIncident, openAttention)
+    }
+}
+
+@Composable
+private fun GlanceLayout(model: GlanceModel, wide: Boolean, shift: Dp, openIncident: (LabEvent) -> Unit, openAttention: () -> Unit) {
+    val calm = model.state.incidents.isEmpty()
+    Column(
+        Modifier.fillMaxSize().background(Glance.ground)
+            .clickable(role = Role.Button, onClickLabel = "Open attention list", onClick = openAttention)
+            .windowInsetsPadding(WindowInsets.displayCutout)
+            .offset(x = shift, y = -shift)
+            .padding(start = if (wide) 28.dp else 22.dp, end = if (wide) 28.dp else 22.dp, top = if (wide) 20.dp else 36.dp, bottom = 14.dp)
+    ) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            if (wide) {
+                val ring = minOf(maxHeight - 12.dp, maxWidth * .4f, 420.dp)
+                val available = maxHeight.value
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(30.dp)) {
+                    RingClock(model, ring)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (calm) 20.dp else 12.dp)) {
+                        VerdictLine(model, if (calm) 46.sp else if (model.state.incidents.size <= 2) 42.sp else 36.sp)
+                        if (calm) DomainTiles(model, 3) else Incidents(model, incidentCardLimit(available, LocalDensity.current.fontScale), openIncident)
+                    }
+                }
+            } else {
+                val ring = minOf(maxWidth, maxHeight * if (calm) .4f else .36f, 420.dp)
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                    RingClock(model, ring)
+                    VerdictLine(model, 42.sp)
+                    if (calm) DomainTiles(model, 2) else Incidents(model, 3, openIncident)
+                }
+            }
+        }
+        LiveStrip(model, wide)
+    }
+}
+
+/** The night view: black, a faint ring and a dim clock, at the lowest backlight. */
+@Composable
+internal fun NightGlance(clock: String, state: VerdictState, health: Map<LabDomain, DomainHealth>, modifier: Modifier, wake: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).clickable(role = Role.Button, onClickLabel = "Open attention list", onClick = wake),
+        contentAlignment = Alignment.Center) {
+        val side = minOf(maxWidth, maxHeight, 460.dp) * .86f
+        val density = LocalDensity.current
+        Box(modifier.size(side), contentAlignment = Alignment.Center) {
+            IrisRing(health, night = true, Modifier.fillMaxSize())
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(side * .02f)) {
+                Text(clock, color = Glance.night, fontSize = with(density) { (side * .29f).toSp() }, lineHeight = with(density) { (side * .3f).toSp() },
+                    letterSpacing = (-.02).em, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = TabularNumbers))
+                Text(glanceHeadline(state), color = Glance.night, fontSize = with(density) { (side * .055f).toSp() })
+            }
+        }
+    }
+}
+
+private fun domainFigures(now: java.time.Instant): List<DomainFigure> {
     val nodes = LiveRepository.nodes
     val apps = LiveRepository.services
-    fun pct(v: Float?) = v?.let { "${it.toInt()}%" } ?: "—"
-    return GlanceFigures(
-        if (nodes.isEmpty()) "—" else nodes.count { it.ready }.toString(), nodes.size.takeIf { it > 0 }?.toString() ?: "—",
-        if (apps.isEmpty()) "—" else apps.count { it.health == "Healthy" && it.sync == "Synced" }.toString(), apps.size.takeIf { it > 0 }?.toString() ?: "—",
-        LiveRepository.monitorsUp?.toString() ?: "—", LiveRepository.monitorsTotal?.toString() ?: "—",
-        pct(LiveRepository.cpuPercent), pct(LiveRepository.memoryPercent)
+    val volumes = LiveRepository.backupVolumes
+    val filling = LiveRepository.later.count { it.kind == "volume" }
+    val days = LiveRepository.certificates?.let { daysUntil(it.nextExpiry, now) }
+    return listOf(
+        DomainFigure(LabDomain.Nodes, nodes.takeIf { it.isNotEmpty() }?.count { it.ready }?.toString(), "/${nodes.size}"),
+        DomainFigure(LabDomain.Apps, apps.takeIf { it.isNotEmpty() }?.count { it.health == "Healthy" && it.sync == "Synced" }?.toString(), "/${apps.size}"),
+        DomainFigure(LabDomain.Workloads, LiveRepository.restarts24h?.toString(), if (LiveRepository.restarts24h == 1) " restart" else " restarts"),
+        DomainFigure(LabDomain.Services, LiveRepository.monitorsUp?.toString(), "/${LiveRepository.monitorsTotal ?: "—"}"),
+        if (filling > 0) DomainFigure(LabDomain.Storage, filling.toString(), " filling")
+        else DomainFigure(LabDomain.Storage, volumes?.toString(), if (volumes == 1) " volume" else " volumes"),
+        DomainFigure(LabDomain.Certificates, days?.toString(), if (days == 1L) " day" else " days")
     )
 }
 
-private fun liveLine(now: java.time.Instant): Pair<Boolean, String> {
-    val live = LiveRepository.state.startsWith("Live")
-    val age = observationAgeSeconds(LiveRepository.time, now)
-    return if (live) true to "Live${age?.let { " · ${formatObservationAge(it)} ago" } ?: ""}"
-    else false to (age?.let { "Offline · figures ${formatObservationAge(it)} old" } ?: LiveRepository.state)
+/** Whole days until an RFC 3339 time, or null when it can't be read. */
+internal fun daysUntil(timestamp: String, now: java.time.Instant): Long? =
+    runCatching { java.time.Duration.between(now, java.time.Instant.parse(timestamp)).toDays().coerceAtLeast(0) }.getOrNull()
+
+/** "olympus" from https://olympus.example.com; blank for an IP address. */
+internal fun clusterName(address: String?): String {
+    val host = address?.let { runCatching { java.net.URI(it).host }.getOrNull() } ?: return ""
+    return if (host.contains(':') || host.all { it.isDigit() || it == '.' }) "" else host.substringBefore('.')
+}
+
+private fun currentHealth(now: java.time.Instant): Map<LabDomain, DomainHealth> {
+    val confirmed = LabDomain.entries.filter { domain ->
+        val signal = domain.signal ?: return@filter LiveRepository.certificates != null
+        val age = LiveRepository.observedAt[signal]?.let { observationAgeSeconds(it, now) }
+        LiveRepository.signals[signal] == true && classifyFreshness(age) != Freshness.Stale
+    }.toSet()
+    val active = LiveRepository.active.filterNot { Snoozes.isSnoozed(it) }
+    return domainHealth(LiveRepository.state.startsWith("Live"), confirmed,
+        active.filter { it.state == "Firing" && !isInformational(it.kind) }, active.filter { it.state == "Unknown" })
 }
 
 /**
- * The always-on glance. Landscape is the primary layout (Redmi Note 7 on its side, ~851×393 dp);
- * portrait stacks the same content. Tapping an incident opens it; tapping elsewhere opens Attention.
+ * The always-on glance. Landscape is the primary layout (Redmi Note 7 on its side, ~851×393 dp).
+ * Tapping an incident opens it; tapping elsewhere opens Attention.
  */
 @Composable
 internal fun GlanceScreen(wide: Boolean, nightEnabled: Boolean, openIncident: (LabEvent) -> Unit, openAttention: () -> Unit) {
     var now by remember { mutableStateOf(ZonedDateTime.now()) }
     LaunchedEffect(Unit) { while (true) { now = ZonedDateTime.now(); delay(1000L * (60 - now.second).coerceIn(1, 60)) } }
     val state = currentVerdict()
-    val prefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("home-v3", 0)
+    val context = LocalContext.current
+    val prefs = context.getSharedPreferences("home-v3", 0)
     val shift = if (prefs.getBoolean("burnIn", true)) ((now.minute % 5) - 2).dp else 0.dp
     val wakeOnCritical = prefs.getBoolean("wakeOnCritical", true)
     val night = nightEnabled && isNightHour(now.hour, prefs.getInt("nightStart", 23), prefs.getInt("nightEnd", 7)) && !(wakeOnCritical && state.verdict == Verdict.Critical)
@@ -213,123 +430,35 @@ internal fun GlanceScreen(wide: Boolean, nightEnabled: Boolean, openIncident: (L
         window?.attributes = window?.attributes?.apply { screenBrightness = brightness }
         onDispose { window?.attributes = window?.attributes?.apply { screenBrightness = -1f } }
     }
+    val clock = now.format(DateTimeFormatter.ofPattern("HH:mm"))
+    val health = currentHealth(instant)
     if (night) {
-        NightGlance(now, state, Modifier.offset(x = shift, y = -shift), openAttention)
+        NightGlance(clock, state, health, Modifier.offset(x = shift, y = -shift), openAttention)
         return
     }
-    val clock = now.format(DateTimeFormatter.ofPattern("HH:mm"))
-    val date = now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM"))
-    val stale = state.verdict == Verdict.Unknown
-    val f = figures()
-    val (live, liveText) = liveLine(instant)
+    val live = LiveRepository.state.startsWith("Live")
+    val dataAge = observationAgeSeconds(LiveRepository.time, instant)
     val sub = when (state.verdict) {
         Verdict.Calm -> "Nothing needs you"
-        Verdict.Unknown -> if (LiveRepository.state.startsWith("Live")) "Some sources unconfirmed" else "Can't reach the backend"
+        Verdict.Unknown -> if (live) "Some sources unconfirmed" else dataAge?.let { "No data for ${formatObservationAge(it)}" } ?: "Can't reach the backend"
         else -> {
             val crit = state.incidents.count(::isCritical)
             listOfNotNull(crit.takeIf { it > 0 }?.let { "$it critical" },
                 (state.incidents.size - crit).takeIf { it > 0 }?.let { "$it warning" }).joinToString(" · ")
         }
     }
-
-    @Composable fun Verdict(markSize: Dp, headSize: TextUnit) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier.semantics(mergeDescendants = true) {}) {
-            GlanceMark(state.verdict, markSize)
-            Column {
-                Text(glanceHeadline(state), color = glanceAccent(state.verdict), fontFamily = SpaceGrotesk, fontSize = headSize, fontWeight = FontWeight.Bold, lineHeight = headSize)
-                Text(sub, color = Glance.muted, fontSize = 15.sp)
-            }
-        }
-    }
-
-    @Composable fun Vitals(modifier: Modifier) {
-        Column(modifier.alpha(if (stale) .55f else 1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Vital("Nodes", f.nodesReady, f.nodesTotal, stale, Modifier.weight(1f).fillMaxHeight())
-                Vital("Apps synced", f.appsSynced, f.appsTotal, stale, Modifier.weight(1f).fillMaxHeight())
-            }
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Vital("Services up", f.servicesUp, f.servicesTotal, stale, Modifier.weight(1f).fillMaxHeight())
-                val restarts = LiveRepository.restarts24h
-                if (restarts != null) Vital("Restarts · 24 h", restarts.toString(), null, stale, Modifier.weight(1f).fillMaxHeight())
-                else Vital("Memory", f.memory, null, stale, Modifier.weight(1f).fillMaxHeight())
-            }
-        }
-    }
-
-    @Composable fun Incidents(modifier: Modifier, max: Int) {
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            state.incidents.take(max).forEach { IncidentCard(it, ageLabel(it, instant), state.incidents.size <= 2) { openIncident(it) } }
-            if (state.incidents.size > max) Text("+ ${state.incidents.size - max} more", color = Glance.muted, fontSize = 15.sp)
-            val later = LiveRepository.later
-            if (later.isNotEmpty()) Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Later", color = Color(0xFFC4CAD1), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(later.take(2).joinToString(" · ") { it.title }, color = Glance.muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-
-    @Composable fun Strip() {
-        Row(Modifier.fillMaxWidth().background(Glance.ground).padding(top = 12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp))
-                .then(if (live) Modifier.background(Glance.ok) else Modifier.border(2.dp, Glance.muted, RoundedCornerShape(4.dp))))
-            Text(liveText, color = Glance.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 0.dp))
-            Text("CPU ${f.cpu}", color = Glance.muted, fontSize = 14.sp)
-            Text("Memory ${f.memory}", color = Glance.muted, fontSize = 14.sp)
-            Spacer(Modifier.weight(1f))
-            val later = LiveRepository.later.size
-            Text(if (later > 0) "$later for later · tap for details" else "Tap for details", color = Glance.muted, fontSize = 14.sp)
-        }
-    }
-
-    Column(
-        Modifier.fillMaxSize().background(Glance.ground)
-            .clickable(role = Role.Button, onClickLabel = "Open attention list", onClick = openAttention)
-            .windowInsetsPadding(WindowInsets.displayCutout)
-            .offset(x = shift, y = -shift)
-            .padding(start = 32.dp, end = 32.dp, top = if (wide) 24.dp else 48.dp, bottom = 16.dp)
-    ) {
-        if (wide) {
-            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                val calm = state.incidents.isEmpty()
-                Column(Modifier.width(if (calm) 370.dp else 300.dp).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
-                    Column {
-                        Text(clock, color = Glance.text, fontFamily = SpaceGrotesk, fontSize = if (calm) 104.sp else 80.sp, lineHeight = if (calm) 100.sp else 78.sp, fontWeight = FontWeight.SemiBold)
-                        Text(date, color = Glance.muted, fontSize = 19.sp)
-                    }
-                    Verdict(if (calm) 52.dp else 46.dp, if (calm) 44.sp else 40.sp)
-                }
-                if (calm) Vitals(Modifier.weight(1f).fillMaxHeight()) else Incidents(Modifier.weight(1f), 3)
-            }
-        } else {
-            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                Column {
-                    Text(clock, color = Glance.text, fontFamily = SpaceGrotesk, fontSize = 92.sp, lineHeight = 90.sp, fontWeight = FontWeight.SemiBold)
-                    Text(date, color = Glance.muted, fontSize = 18.sp)
-                }
-                Verdict(44.dp, 38.sp)
-                if (state.incidents.isNotEmpty()) Incidents(Modifier.fillMaxWidth(), 2)
-                Vitals(Modifier.fillMaxWidth().height(if (state.incidents.isEmpty()) 240.dp else 200.dp))
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Glance.line))
-        Strip()
-    }
-}
-
-@Composable
-private fun NightGlance(now: ZonedDateTime, state: VerdictState, modifier: Modifier, wake: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.Black).clickable(role = Role.Button, onClickLabel = "Open attention list", onClick = wake)) {
-        Column(modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(now.format(DateTimeFormatter.ofPattern("HH:mm")), color = Glance.night, fontFamily = SpaceGrotesk, fontSize = 116.sp, lineHeight = 116.sp, fontWeight = FontWeight.Medium)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlanceMark(state.verdict, 14.dp)
-                Text(glanceHeadline(state), color = Glance.night, fontSize = 18.sp)
-            }
-        }
-    }
+    fun percent(value: Float?) = value?.let { "${it.toInt()}%" } ?: "—"
+    val cluster = remember { clusterName(context.getSharedPreferences("pairing", 0).getString("url", null)) }
+    GlanceContent(
+        GlanceModel(
+            clock = clock, date = now.format(DateTimeFormatter.ofPattern("EEE d MMM")), cluster = cluster, state = state, sub = sub, health = health,
+            figures = domainFigures(instant), ages = state.incidents.associate { it.id to ageLabel(it, instant) },
+            later = LiveRepository.later.map { it.title }, live = live,
+            liveText = if (live) "Live" else if (dataAge != null) "Offline · last known figures" else LiveRepository.state,
+            cpu = percent(LiveRepository.cpuPercent), memory = percent(LiveRepository.memoryPercent)
+        ),
+        wide, shift, openIncident, openAttention
+    )
 }
 
 /** Backlight for the room: dim in a dark room, system auto in a bright one. */
