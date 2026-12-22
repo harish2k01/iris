@@ -17,8 +17,8 @@ Design canvas (all screens): https://claude.ai/artifact/CCCRNeenwimTcfMFzc8ZVs Â
 - **Attention:** Now (firing, not snoozed), Later (certificates, full volumes, Talos upgrades, Dependabot PRs), Snoozed and History.
 - **Incident:** facts, the Argo CD sync that came shortly before, timeline and evidence, with the actions beside them: logs, snooze 1 h / 8 h and, when the backend allows actions, restart, delete pod and sync. Each write asks first and says what it won't fix.
 - **Navigation:** a rail in landscape, a bottom bar in portrait. After five minutes without a touch the phone returns to the glance.
-- **Cluster:** restarts and chores, CPU/memory history, nodes and Argo CD applications.
-- **Services:** monitors with problems first, then slowest; Sonarr, Radarr and Prowlarr counters.
+- **Cluster:** CPU and memory history with syncs and restarts marked, a card per node, the Argo CD summary (opens all apps), and upkeep. A node opens its conditions, allocations and pods, problems first. An app opens its resources beside the logs of its worst pod.
+- **Services:** monitors with problems first, then slowest (amber above 500 ms), then a card per media tool.
 
 ## Boundaries
 

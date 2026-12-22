@@ -73,7 +73,6 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
  val wide=wideWindow()
  val prefs=remember{context.getSharedPreferences("home-v3",0)}
  var tab by rememberSaveable{mutableStateOf("Home")}
- var servicesSection by rememberSaveable{mutableStateOf("Monitors")}
  var selectedEvent by remember{mutableStateOf<LabEvent?>(null)}
  var detail by rememberSaveable{mutableStateOf("")}
  LaunchedEffect(notificationId,notificationNonce){if(notificationId.isNotBlank()){tab="Attention";detail=if(notificationId=="-inbox-")""else"event:$notificationId"}}
@@ -135,7 +134,13 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
   if (incident != null) IncidentHeader(incident, wide, { backDetail() }, more)
   else if (detail.isEmpty()) {
    if (tab != "Attention") Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(if (tab == "Home") "Iris" else tab, Modifier.weight(1f), color = Paper, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+    Text(if (tab == "Home") "Iris" else tab, color = Paper, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+    val subtitle = when (tab) {
+     "Cluster" -> clusterSubtitle(LiveRepository.nodes)
+     "Services" -> LiveRepository.monitorsUp?.let { up -> "$up of ${LiveRepository.monitorsTotal ?: "—"} up" }.orEmpty()
+     else -> ""
+    }
+    Text(subtitle, Modifier.weight(1f).padding(horizontal = 12.dp), color = Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     val connection = LiveRepository.state
     Text(if (connection.startsWith("Live")) "Live" else connection, color = Muted, fontSize = 13.sp)
    }
@@ -167,13 +172,13 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
      page.startsWith("app:")->ApplicationScreen(page.substringAfter(":")){target->detailHistory=ArrayList(detailHistory+detail);detail=target}
      page=="Cluster"->ClusterOverview(
       openHistory = { metric, range -> detail = "cluster-history:$metric@$range" },
-      openNode = { detail = "node:$it" }
+      openNode = { detail = "node:$it" },
+      openApps = { detail = "Apps" }
      )
-     page=="Services"->{ServicesSummary();ServicesTabs(if (servicesSection == "Monitors") "Monitors" else "Integrations") { servicesSection = it };if(servicesSection=="Monitors")MonitorScreen{detail="monitor:$it"}else IntegrationDirectory(openArgo={detail="Apps"}){detail="integration:$it"}}
-     page=="Nodes"->Nodes{detail="node:$it"}
+     page=="Services"->ServicesScreen(openMonitor={detail="monitor:$it"},openIntegration={detail="integration:$it"})
      page=="Events"->NotificationInbox{selectedEvent=it;detail="event:${it.id}"}
-     page=="Apps"->Apps{detail="app:$it"}
-     page=="Monitors"->MonitorScreen{detail="monitor:$it"}
+     page=="Apps"->Apps{detailHistory=ArrayList(detailHistory+detail);detail="app:$it"}
+     page=="Monitors"->ServicesScreen(openMonitor={detailHistory=ArrayList(detailHistory+detail);detail="monitor:$it"},openIntegration={detailHistory=ArrayList(detailHistory+detail);detail="integration:$it"})
      else->{
      }
     }
@@ -198,16 +203,6 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
 
 @Composable private fun Title(value:String){Text(value,color=Paper,fontSize=25.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(vertical=12.dp))}
 @Composable internal fun Usage(label:String,value:Float?,color:Color){Row(Modifier.fillMaxWidth().padding(top=5.dp,bottom=4.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(label,color=Muted,fontSize=12.sp);Text("${value.fmt()}%",color=Paper,fontSize=12.sp)};if(value!=null)LinearProgressIndicator(progress={(value/100).coerceIn(0f,1f)},color=color,trackColor=DeskColors.raised,modifier=Modifier.fillMaxWidth().height(3.dp),drawStopIndicator={})}
-@Composable private fun Nodes(open:(String)->Unit){
- val wide=wideWindow()
-
- Row(horizontalArrangement=Arrangement.spacedBy(16.dp)){Box(Modifier.weight(1f)){Usage("Cluster CPU",LiveRepository.cpuPercent,Cobalt)};Box(Modifier.weight(1f)){Usage("Cluster memory",LiveRepository.memoryPercent,Lilac)}}
- LiveRepository.nodes.chunked(if(wide)2 else 1).forEach{row->Row(Modifier.fillMaxWidth().padding(top=8.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){row.forEach{node->Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(Card).clickable{open(node.name)}.padding(12.dp)){
-  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(node.name,color=Paper,fontSize=16.sp);Text(if(node.ready)"Ready ↗"else"Not ready ↗",color=if(node.ready)Mint else Apricot,fontSize=12.sp)}
-  Usage("CPU · ${node.cores} cores",if(node.available)node.cpuPercent else null,Cobalt)
-  Usage("Memory · ${node.memoryUsedGiB.fmt()} / ${node.memoryTotalGiB.fmt()} GiB",if(node.available)node.memoryUsedGiB/node.memoryTotalGiB*100 else null,Lilac)
- }}}}
-}
 private val iconCache=android.util.LruCache<String,android.graphics.Bitmap>(40)
 @Composable internal fun AppIcon(inputIcon: String, name: String) {
  val context = LocalContext.current
@@ -254,34 +249,6 @@ private val iconCache=android.util.LruCache<String,android.graphics.Bitmap>(40)
  }}
 }
 @Composable internal fun EventRow(event:LabEvent,click:()->Unit){Column(Modifier.fillMaxWidth().padding(top=10.dp).clip(RoundedCornerShape(18.dp)).background(Card).clickable(onClick=click).padding(16.dp)){Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(event.source,color=Lilac,fontSize=11.sp);Text(stamp(event.time),color=Muted,fontSize=10.sp)};Text(event.title,color=Paper,fontSize=15.sp,modifier=Modifier.padding(vertical=8.dp));Text(event.kind+" ↗",color=Apricot,fontSize=11.sp)}}
-
-@Composable private fun IntegrationDirectory(openArgo: () -> Unit, open: (String) -> Unit) {
- Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-  Column(Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
-   CompanionPanel("Connected tools") {
-    val apps = LiveRepository.services
-    val argoStatus = if (LiveRepository.signals["Argo CD"] == false) "Unavailable"
-     else if (apps.isEmpty()) "No applications reported"
-     else "${apps.count { it.sync == "Synced" }} of ${apps.size} applications synced"
-    val entries = listOf(Triple("Argo CD", argoStatus, openArgo)) +
-     LiveRepository.integrations.filterNot { it.kind in listOf("radarr", "sonarr") }.map { service ->
-      Triple(service.name, if (service.error.isBlank()) "Connected" else "Unavailable", { open(service.name) })
-     }
-    entries.forEachIndexed { index, (name, status, action) ->
-     if (index > 0) HorizontalDivider(color = DeskColors.raised)
-     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = action),
-      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Column(Modifier.weight(1f)) {
-       Text(name, color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-       Text(status, color = Muted, fontSize = 13.sp)
-      }
-      Text("›", color = Muted, fontSize = 22.sp)
-     }
-    }
-   }
-  }
- }
-}
 
 private fun routeTitle(route:String):String=when {
  route.startsWith("cluster-history:")->if(route.substringAfter(":").substringBefore("@") == "cpu") "CPU · cluster" else "Memory · cluster"
