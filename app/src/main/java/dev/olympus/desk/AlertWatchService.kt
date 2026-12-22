@@ -48,7 +48,7 @@ class AlertWatchService:Service(){
    var retry=1000L
    while(isActive&&prefs.getBoolean("backgroundAlerts",false)){
     val pair=Pairing.read(this@AlertWatchService)
-    if(pair==null){manager.notify(41,ongoing("Pairing required"));delay(5000);continue}
+    if(pair==null){manager.notify(41,ongoing("Not connected. Open Iris to connect."));delay(5000);continue}
     LiveRepository.reconnecting()
     try{
      LiveRepository.stream(pair).collect{frame->

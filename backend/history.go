@@ -46,6 +46,8 @@ type historyStore struct {
 	writes       atomic.Uint64
 	hourBytes    uint64
 	hourWrites   uint64
+	hours        []hourlyWrites // the last day, for Settings
+	lastSave     time.Time
 }
 
 func (s *server) historyJournal() string { return s.history + ".journal" }
@@ -245,6 +247,8 @@ func (h *historyStore) recordWrite(n int) {
 	h.writes.Add(1)
 	h.hourBytes += uint64(n)
 	h.hourWrites++
+	h.lastSave = time.Now()
+	h.hours = countHour(h.hours, h.lastSave, n)
 }
 
 // summarizeHistoryWrites logs the write volume once an hour, so a regression

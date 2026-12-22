@@ -22,4 +22,5 @@ jobs:
         with:
           context: backend
           push: true
+          build-args: VERSION=${{ github.sha }}
           tags: ghcr.io/harish2k01/olympus-backend:${{ github.sha }}

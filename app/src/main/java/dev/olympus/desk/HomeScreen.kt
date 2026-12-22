@@ -91,7 +91,7 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
  var touchInProgress by remember { mutableStateOf(false) }
  // Left alone, the phone goes back to being a display: the glance shifts against burn-in, these screens don't.
  LaunchedEffect(tab, detail, settings, lastInteraction, touchInProgress) {
-  if ((tab != "Home" || detail.isNotEmpty()) && !settings && !touchInProgress) {
+  if ((tab != "Home" || detail.isNotEmpty()) && tab != "Settings" && !settings && !touchInProgress) {
    delay(RETURN_TO_GLANCE_MS)
    tab = "Home"; detail = ""; detailHistory = arrayListOf()
   }
@@ -118,8 +118,7 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
  Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)){
  val waiting = currentVerdict().incidents.size
  val navigate: (Destination) -> Unit = { destination ->
-  if (destination == Destination.Settings) settings = true
-  else { tab = destination.tab; detail = ""; detailHistory = arrayListOf() }
+  tab = destination.tab; detail = ""; detailHistory = arrayListOf()
  }
  val incident = if (detail.startsWith("event:")) selectedEvent?.takeIf { it.id == detail.substringAfter(":") } else null
  val more: @Composable () -> Unit = {
@@ -180,6 +179,7 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
       openNode = { detail = "node:$it" },
       openApps = { detail = "Apps" }
      )
+     page=="Settings"->SettingsScreen(prefs,reducedMotion,keepAwake,showTests,{reducedMotion=it},{keepAwake=it},{showTests=it})
      page=="Changes"->ChangesScreen{detail="app:$it"}
      page=="Storage"->StorageScreen{namespace,pod->detail="pod:$namespace/$pod@"}
      page=="Services"->ServicesScreen(openMonitor={detail="monitor:$it"},openIntegration={detail="integration:$it"})
@@ -200,9 +200,7 @@ private fun stamp(value:String)=try{DateTimeFormatter.ofPattern("dd MMM · HH:mm
  }
  }
  }
- if(settings)SettingsScreen(prefs,reducedMotion,keepAwake,showTests,
-  {reducedMotion=it},{keepAwake=it},{showTests=it},
-  {settings=false;detail="Monitors"},{settings=false})
+ if(settings)ConnectScreen{settings=false}
 
 }
 

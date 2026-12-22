@@ -115,6 +115,7 @@ type server struct {
 	historyStore                            historyStore
 	volumes                                 storageCache
 	changeLog                               changeCache
+	started                                 time.Time
 	integrations                            []IntegrationConfig
 	podNodes                                map[string]string
 	podCPULimits                            map[string]string
@@ -538,7 +539,7 @@ func main() {
 	ca, _ := os.ReadFile("/var/run/secrets/kubernetes.io/serviceaccount/ca.crt")
 	pool := x509.NewCertPool()
 	pool.AppendCertsFromPEM(ca)
-	s := &server{client: &http.Client{Timeout: 8 * time.Second}, kube: &http.Client{Timeout: 8 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}}, prom: env("PROMETHEUS_URL", "http://kube-prometheus-stack-prometheus.monitoring.svc:9090"), kubeURL: env("KUBE_URL", "https://kubernetes.default.svc"), sa: strings.TrimSpace(string(sa)), token: token, hook: hook, events: []Event{}, wake: make(chan struct{}, 1), history: os.Getenv("HISTORY_FILE")}
+	s := &server{client: &http.Client{Timeout: 8 * time.Second}, kube: &http.Client{Timeout: 8 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}}, prom: env("PROMETHEUS_URL", "http://kube-prometheus-stack-prometheus.monitoring.svc:9090"), kubeURL: env("KUBE_URL", "https://kubernetes.default.svc"), sa: strings.TrimSpace(string(sa)), token: token, hook: hook, events: []Event{}, wake: make(chan struct{}, 1), history: os.Getenv("HISTORY_FILE"), started: time.Now()}
 	s.actions = loadActionPolicy(os.Getenv("ACTIONS_ENABLED"), os.Getenv("ACTION_NAMESPACES"))
 	s.loadHistory()
 	s.snoozes.load(os.Getenv("SNOOZE_FILE"))
@@ -560,8 +561,9 @@ func main() {
 	mux.HandleFunc("/v1/", s.api)
 	mux.HandleFunc("/v1/storage", s.storageEndpoint)
 	mux.HandleFunc("/v1/changes", s.changesEndpoint)
+	mux.HandleFunc("/v1/self", s.selfEndpoint)
 	mux.HandleFunc("/hooks/", s.webhook)
-	slog.Info("server_started", "port", 8080, "history_enabled", s.history != "")
+	slog.Info("server_started", "version", version, "port", 8080, "history_enabled", s.history != "")
 	if err := (&http.Server{Addr: ":8080", Handler: accessLog(mux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}).ListenAndServe(); err != nil {
 		slog.Error("server_stopped", "failure", "listen_or_serve_failed")
 		os.Exit(1)

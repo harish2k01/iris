@@ -57,7 +57,7 @@ internal fun IrisRail(selected: String, waiting: Int, select: (Destination) -> U
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Destination.entries.filter { it != Destination.Settings }.forEach { RailItem(it, selected == it.tab, waiting, select) }
             }
-            RailItem(Destination.Settings, false, waiting, select)
+            RailItem(Destination.Settings, selected == Destination.Settings.tab, waiting, select)
         }
     }
 }
