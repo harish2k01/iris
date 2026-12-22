@@ -61,6 +61,8 @@ internal object Glance {
     val unknown = Color(0xFFC4CAD1)
     val night = Color(0xFF6A717B)
     val iris = Color(0xFF9D8CFF)
+    val irisSurface = Color(0xFF262046)
+    val irisText = Color(0xFFE4DEFF)
 }
 
 /** Night window: the glance drops to a dim clock between these hours. */
@@ -82,7 +84,7 @@ private fun glanceAccent(verdict: Verdict) = when (verdict) {
 
 private fun isCritical(event: LabEvent) = event.kind.equals("critical", ignoreCase = true)
 
-private fun ageLabel(event: LabEvent, now: java.time.Instant): String {
+internal fun eventAge(event: LabEvent, now: java.time.Instant): String {
     val seconds = observationAgeSeconds(event.time.ifBlank { event.received }, now) ?: return ""
     return when {
         seconds < 60 -> "now"
@@ -130,7 +132,7 @@ internal fun incidentCardLimit(height: Float, fontScale: Float): Int =
 
 /** Severity mark: triangle for critical, square for warning, matching the ring. */
 @Composable
-private fun SeverityDot(critical: Boolean) {
+internal fun SeverityDot(critical: Boolean) {
     Canvas(Modifier.size(14.dp)) {
         if (critical) drawPath(Path().apply { moveTo(size.width / 2, 0f); lineTo(size.width, size.height * .92f); lineTo(0f, size.height * .92f); close() }, Glance.crit)
         else drawRoundRect(Glance.warn, Offset(size.width * .07f, size.height * .07f),
@@ -452,7 +454,7 @@ internal fun GlanceScreen(wide: Boolean, nightEnabled: Boolean, openIncident: (L
     GlanceContent(
         GlanceModel(
             clock = clock, date = now.format(DateTimeFormatter.ofPattern("EEE d MMM")), cluster = cluster, state = state, sub = sub, health = health,
-            figures = domainFigures(instant), ages = state.incidents.associate { it.id to ageLabel(it, instant) },
+            figures = domainFigures(instant), ages = state.incidents.associate { it.id to eventAge(it, instant) },
             later = LiveRepository.later.map { it.title }, live = live,
             liveText = if (live) "Live" else if (dataAge != null) "Offline · last known figures" else LiveRepository.state,
             cpu = percent(LiveRepository.cpuPercent), memory = percent(LiveRepository.memoryPercent)

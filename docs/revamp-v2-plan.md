@@ -91,8 +91,8 @@ is thin; a problem arc is thick, coloured, and carries its shape glyph. An unkno
 | 0 | Write churn fix (journal, volatile fields, collection gap, atomic snoozes, hourly summary); scale back to 1; 24 h watch | Deployed 22 Dec (#12, #16). First hour: 38.6 KB appended to the journal; 24 h watch running |
 | 1 | Rename to Iris: label, icon, strings, widgets, docs, repo | Done (#13; homelab-ops #485) |
 | 2 | Theme tokens + Geist; Iris ring component | Done (colours #15; fonts and ring with phase 3) |
-| 3 | Glance v2: all clear, needs you, night, stale, portrait | PR open |
-| 4 | Navigation rail, Attention, Incident, action sheet | Not started |
+| 3 | Glance v2: all clear, needs you, night, stale, portrait | Done (#18) |
+| 4 | Navigation rail, Attention, Incident, action sheet | PR open. Storage and Changes join the rail in phases 6 and 7 |
 | 5 | Cluster, Node, App, Services restyle | Not started |
 | 6 | Storage screen + collector + churn/filling chores | Not started |
 | 7 | Changes screen + feed + incident link | Not started |

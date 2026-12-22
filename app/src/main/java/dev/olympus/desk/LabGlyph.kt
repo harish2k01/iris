@@ -23,18 +23,7 @@ import kotlin.math.*
   fun line(x:Float,y:Float,a:Float,b:Float){drawLine(color,Offset(x*u,y*u),Offset(a*u,b*u),stroke,StrokeCap.Round)}
   fun path(vararg points:Pair<Float,Float>,close:Boolean=false){val p=Path();points.forEachIndexed{i,(x,y)->if(i==0)p.moveTo(x*u,y*u)else p.lineTo(x*u,y*u)};if(close)p.close();drawPath(p,color,style=Stroke(stroke,cap=StrokeCap.Round))}
   when(kind){
-   "NavHome" -> path(4f to 11f, 12f to 4f, 20f to 11f, 20f to 20f, 4f to 20f, close = true)
-   "NavCluster" -> listOf(4f, 13f).forEach { x -> listOf(4f, 13f).forEach { y ->
-    path(x to y, x+7 to y, x+7 to y+7, x to y+7, close = true)
-   } }
-   "NavServices" -> {
-    path(3f to 9f, 12f to 4f, 21f to 9f, 12f to 14f, close = true)
-    path(3f to 14f, 12f to 19f, 21f to 14f)
-   }
-   "NavInbox" -> {
-    path(3f to 13f, 6f to 5f, 18f to 5f, 21f to 13f, 21f to 20f, 3f to 20f, close = true)
-    path(3f to 13f, 9f to 13f, 10f to 16f, 14f to 16f, 15f to 13f, 21f to 13f)
-   }
+   "NavGlance" -> { drawCircle(color, 9*u, Offset(12*u, 12*u), style = Stroke(stroke)); drawCircle(color, 3.5f*u, Offset(12*u, 12*u), style = Stroke(stroke)) }
    "Sliders" -> {
     line(4f, 7f, 20f, 7f); line(16f, 5f, 16f, 9f)
     line(4f, 17f, 20f, 17f); line(8f, 15f, 8f, 19f)
