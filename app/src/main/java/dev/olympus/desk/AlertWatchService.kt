@@ -17,7 +17,7 @@ class AlertWatchService:Service(){
  private fun content(id:String="")=PendingIntent.getActivity(this,id.hashCode(),Intent(this,MainActivity::class.java).putExtra("eventId",id).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
  private fun ongoing(text:String):Notification{
   val stop=PendingIntent.getService(this,1,Intent(this,AlertWatchService::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)
-  return Notification.Builder(this,"watch").setSmallIcon(R.drawable.ic_stat_olympus).setContentTitle("Olympus live alert watch").setContentText(text).setContentIntent(content()).setOngoing(true).setOnlyAlertOnce(true).addAction(Notification.Action.Builder(null,"Stop",stop).build()).build()
+  return Notification.Builder(this,"watch").setSmallIcon(R.drawable.ic_stat_olympus).setContentTitle("Iris live alert watch").setContentText(text).setContentIntent(content()).setOngoing(true).setOnlyAlertOnce(true).addAction(Notification.Action.Builder(null,"Stop",stop).build()).build()
  }
  override fun onCreate() {
   super.onCreate()

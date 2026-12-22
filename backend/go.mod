@@ -1,4 +1,4 @@
-module github.com/harish2k01/olympus/backend
+module github.com/harish2k01/iris/backend
 
 go 1.24.0
 

@@ -1,6 +1,6 @@
-# Olympus
+# Iris
 
-An always-on Android display for a Kubernetes homelab, built with Kotlin and Jetpack Compose. A phone propped beside the server shows a glance readable from across the room: a clock, one verdict (All clear, N need you, or Unknown) and either four vitals or the incidents that need you. Tap to walk into Attention, Cluster and Services. Design: https://claude.ai/artifact/CCCRNeenwimTcfMFzc8ZVs
+Iris (formerly Olympus) is an always-on Android display for a Kubernetes homelab, built with Kotlin and Jetpack Compose. A phone propped beside the server shows a glance readable from across the room: a clock, one verdict (All clear, N need you, or Unknown) and either four vitals or the incidents that need you. Tap to walk into Attention, Cluster and Services. The cluster it watches is called olympus; the Kubernetes names (namespace `olympus`, `olympus-backend`, PVC `olympus-history`) keep that name. Design (page v2 · Iris) and plan in [docs/revamp-v2-plan.md](docs/revamp-v2-plan.md): https://claude.ai/artifact/CCCRNeenwimTcfMFzc8ZVs
 
 ## Current status
 
@@ -75,7 +75,7 @@ The authenticated history endpoint accepts cluster CPU or memory, monitor histor
 
 ### Companion investigation and alerts
 
-Olympus 0.7 uses compact contextual controls, responsive node condition tables, a fitted application-resource overview and a portrait resource list. Workload investigation includes selectable containers and bounded current/previous logs. The backend role includes `get` on `pods/log`; it does not grant exec or write access. Log endpoints require the existing API authentication and never accept arbitrary URLs or commands.
+Version 0.7 uses compact contextual controls, responsive node condition tables, a fitted application-resource overview and a portrait resource list. Workload investigation includes selectable containers and bounded current/previous logs. The backend role includes `get` on `pods/log`; it does not grant exec or write access. Log endpoints require the existing API authentication and never accept arbitrary URLs or commands.
 
 `GET /v1/events/sources` indexes retained source counts and last delivery times. `GET /v1/events/history?source=Robusta&offset=0` filters before paging, so older integration notifications remain discoverable during busy Kubernetes activity.
 
@@ -89,10 +89,10 @@ An operator can request a one-time QR code using the backend API token. From Pow
 
 ```powershell
 $address = 'https://olympus.k8s.harish2k01.xyz'
-$operatorToken = Read-Host 'Olympus operator token' -AsSecureString
+$operatorToken = Read-Host 'Iris API token' -AsSecureString
 $qrPath = Join-Path ([IO.Path]::GetTempPath()) 'olympus-pairing.png'
 Invoke-WebRequest "$address/v1/pairing/code" -Method Post -Authentication Bearer -Token $operatorToken -Headers @{Accept = 'image/png'} -ContentType 'application/json' -Body (@{url = $address} | ConvertTo-Json -Compress) -OutFile $qrPath
 Invoke-Item -LiteralPath $qrPath
 ```
 
-In Olympus, open Settings → Connection → Scan pairing QR and confirm the backend address. The code expires after five minutes or its first use. Remove the PNG after pairing. The app stores a read credential in Android Keystore-backed storage. Device credentials cannot issue more pairing codes. Rotating the operator token invalidates previously issued device credentials.
+In Iris, open Settings → Connection → Scan pairing QR and confirm the backend address. The code expires after five minutes or its first use. Remove the PNG after pairing. The app stores a read credential in Android Keystore-backed storage. Device credentials cannot issue more pairing codes. Rotating the operator token invalidates previously issued device credentials.

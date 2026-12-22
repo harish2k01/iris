@@ -71,7 +71,7 @@ open class OlympusStatusWidget : AppWidgetProvider() {
                 Verdict.Unknown.name -> "◌ "
                 else -> ""
             }
-            val label = prefs.getString("label", "Open Olympus").orEmpty()
+            val label = prefs.getString("label", "Open Iris").orEmpty()
             views.setTextViewText(R.id.widget_verdict, marker + label)
             views.setContentDescription(R.id.widget_verdict, label)
             if (attention && !lockScreen) {

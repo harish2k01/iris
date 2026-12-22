@@ -1,6 +1,6 @@
 # Product experience
 
-Olympus is an always-on display: an old phone beside the server, read from across the room. The core flow is **glance → walk up → act**.
+Iris (formerly Olympus) is an always-on display: an old phone beside the server, read from across the room. The core flow is **glance → walk up → act**.
 
 Design canvas (all screens): https://claude.ai/artifact/CCCRNeenwimTcfMFzc8ZVs · Plan: [revamp-plan.md](revamp-plan.md)
 
