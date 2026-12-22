@@ -79,7 +79,7 @@ is thin; a problem arc is thick, coloured, and carries its shape glyph. An unkno
 ## 4. Backend additions
 
 1. `storage` collector: Longhorn volumes (size, actual size, robustness, replicas), 7-day growth from Prometheus, write throughput (`longhorn_volume_write_throughput`, or node disk write bytes per PVC), backup state.
-2. Chores: *Write churn* when writes/day > 20× volume size; *Filling up* when the 30-day forecast passes 90%.
+2. Chores: *Heavy writes* when a volume writes more than 20 GB a day, or more than 20× its size once past 5 GB a day; *fills within 30 days* from a 7-day trend.
 3. `changes` feed: Argo CD `status.history` (revision, time, images), container restarts, image tag changes seen on Deployments/StatefulSets, merged Renovate PRs (optional GitHub token, as for Dependabot). `GET /v1/changes?app=&since=`.
 4. Incident ↔ changes: an incident's detail lists changes to the same app or node in the 2 h before it fired.
 5. `GET /v1/self`: version, uptime, history records and bytes, writes today, last save.
@@ -93,8 +93,8 @@ is thin; a problem arc is thick, coloured, and carries its shape glyph. An unkno
 | 2 | Theme tokens + Geist; Iris ring component | Done (colours #15; fonts and ring with phase 3) |
 | 3 | Glance v2: all clear, needs you, night, stale, portrait | Done (#18) |
 | 4 | Navigation rail, Attention, Incident, action sheet | Done (#19). Storage and Changes join the rail in phases 6 and 7 |
-| 5 | Cluster, Node, App, Services restyle | PR open |
-| 6 | Storage screen + collector + churn/filling chores | Not started |
+| 5 | Cluster, Node, App, Services restyle | Done (#20) |
+| 6 | Storage screen + collector + churn/filling chores | PR open; needs a backend deploy. PrometheusRule in homelab-ops still to do |
 | 7 | Changes screen + feed + incident link | Not started |
 | 1b | Simple connect: address + token, verified before saving; QR pairing removed | Done (#14) |
 | 8 | Settings with backend health, widgets | Not started |

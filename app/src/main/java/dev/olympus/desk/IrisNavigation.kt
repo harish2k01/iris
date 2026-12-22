@@ -26,6 +26,7 @@ internal enum class Destination(val tab: String, val label: String, val glyph: S
     Attention("Attention", "Attention", "Events"),
     Cluster("Cluster", "Cluster", "Nodes"),
     Services("Services", "Services", "Monitors"),
+    Storage("Storage", "Storage", "Storage"),
     Settings("Settings", "Settings", "Sliders")
 }
 

@@ -95,6 +95,7 @@ type Snapshot struct {
 	Later []Chore `json:"later"`
 	Certificates *CertificateSummary `json:"certificates,omitempty"`
 	Snoozes map[string]string `json:"snoozes"`
+	Storage *StorageSummary `json:"storage,omitempty"`
 }
 type vector struct {
 	Metric map[string]string `json:"metric"`
@@ -112,6 +113,7 @@ type server struct {
 	mu                                      sync.Mutex
 	events                                  []Event
 	historyStore                            historyStore
+	volumes                                 storageCache
 	integrations                            []IntegrationConfig
 	podNodes                                map[string]string
 	podCPULimits                            map[string]string
@@ -323,6 +325,7 @@ func (s *server) snapshot(ctx context.Context) Snapshot {
 	s.enrichApps(ctx, &out)
 	s.chores(ctx, &out)
 	s.clusterExtras(ctx, &out)
+	out.Storage = s.storageSummary(ctx)
 	s.collectIncidents(ctx, &out)
 	out.Integrations = s.serviceIntegrations(ctx)
 	s.cached = out
@@ -554,6 +557,7 @@ func main() {
  mux.HandleFunc("/v1/actions/sync", s.syncAction)
  mux.HandleFunc("/v1/snoozes", s.snoozeEndpoint)
 	mux.HandleFunc("/v1/", s.api)
+	mux.HandleFunc("/v1/storage", s.storageEndpoint)
 	mux.HandleFunc("/hooks/", s.webhook)
 	slog.Info("server_started", "port", 8080, "history_enabled", s.history != "")
 	if err := (&http.Server{Addr: ":8080", Handler: accessLog(mux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}).ListenAndServe(); err != nil {

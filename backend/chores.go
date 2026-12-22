@@ -20,7 +20,7 @@ import (
 // Chore is non-urgent work: it never changes the glance verdict, it waits in "Later".
 type Chore struct {
 	ID     string `json:"id"`
-	Kind   string `json:"kind"` // certificate, volume, upgrade, dependency
+	Kind   string `json:"kind"` // certificate, volume, churn, upgrade, dependency
 	Title  string `json:"title"`
 	Detail string `json:"detail"`
 	Due    string `json:"due,omitempty"` // RFC 3339, when the chore becomes urgent
@@ -71,6 +71,7 @@ func (s *server) chores(ctx context.Context, out *Snapshot) {
 	out.Later = []Chore{}
 	out.Later = append(out.Later, s.certificateChores(ctx, now)...)
 	out.Later = append(out.Later, s.volumeChores(ctx)...)
+	out.Later = append(out.Later, s.churnChores(ctx)...)
 	out.Later = append(out.Later, s.talosChore(ctx, now)...)
 	out.Later = append(out.Later, s.dependabotChore(ctx, now)...)
 	sort.SliceStable(out.Later, func(i, j int) bool {
@@ -119,12 +120,12 @@ func (s *server) volumeChores(ctx context.Context) []Chore {
 		chores = append(chores, Chore{ID: "volume:" + ns + "/" + claim, Kind: "volume",
 			Title: fmt.Sprintf("Volume %s is %.0f%% full", claim, *used*100), Detail: ns + " · expand the claim or clean up"})
 	}
-	growth, err := s.query(ctx, fmt.Sprintf(`predict_linear(kubelet_volume_stats_available_bytes[24h], 30*86400) < 0 and on(namespace,persistentvolumeclaim) (kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes) <= %g`, volumeWarningRatio))
+	growth, err := s.query(ctx, fillsSoonQuery)
 	if err == nil {
 		for _, row := range growth {
 			ns, claim := row.Metric["namespace"], row.Metric["persistentvolumeclaim"]
 			chores = append(chores, Chore{ID: "volume-growth:" + ns + "/" + claim, Kind: "volume",
-				Title: "Volume " + claim + " fills within 30 days", Detail: ns + " · at the last day's growth rate"})
+				Title: "Volume " + claim + " fills within 30 days", Detail: ns + " · at the last week's growth rate"})
 		}
 	}
 	return chores

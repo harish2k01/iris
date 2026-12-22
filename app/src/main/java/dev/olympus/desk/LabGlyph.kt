@@ -24,6 +24,12 @@ import kotlin.math.*
   fun path(vararg points:Pair<Float,Float>,close:Boolean=false){val p=Path();points.forEachIndexed{i,(x,y)->if(i==0)p.moveTo(x*u,y*u)else p.lineTo(x*u,y*u)};if(close)p.close();drawPath(p,color,style=Stroke(stroke,cap=StrokeCap.Round))}
   when(kind){
    "NavGlance" -> { drawCircle(color, 9*u, Offset(12*u, 12*u), style = Stroke(stroke)); drawCircle(color, 3.5f*u, Offset(12*u, 12*u), style = Stroke(stroke)) }
+   "Storage" -> {
+    val oval = androidx.compose.ui.geometry.Size(14*u, 6*u)
+    drawOval(color, Offset(5*u, 3*u), oval, style = Stroke(stroke))
+    listOf(9f, 15f).forEach { y -> drawArc(color, 0f, 180f, false, Offset(5*u, y*u), oval, style = Stroke(stroke, cap = StrokeCap.Round)) }
+    line(5f, 6f, 5f, 18f); line(19f, 6f, 19f, 18f)
+   }
    "Sliders" -> {
     line(4f, 7f, 20f, 7f); line(16f, 5f, 16f, 9f)
     line(4f, 17f, 20f, 17f); line(8f, 15f, 8f, 19f)

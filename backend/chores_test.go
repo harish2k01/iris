@@ -57,7 +57,7 @@ func TestChoresFromPrometheus(t *testing.T) {
 		}
 	}))
 	defer prom.Close()
-	s := &server{client: prom.Client(), prom: prom.URL}
+	s := &server{client: prom.Client(), kube: prom.Client(), prom: prom.URL, kubeURL: prom.URL + "/missing"}
 	var out Snapshot
 	s.chores(context.Background(), &out)
 	if len(out.Later) != 3 {

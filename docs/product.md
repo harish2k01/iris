@@ -19,6 +19,7 @@ Design canvas (all screens): https://claude.ai/artifact/CCCRNeenwimTcfMFzc8ZVs Â
 - **Navigation:** a rail in landscape, a bottom bar in portrait. After five minutes without a touch the phone returns to the glance.
 - **Cluster:** CPU and memory history with syncs and restarts marked, a card per node, the Argo CD summary (opens all apps), and upkeep. A node opens its conditions, allocations and pods, problems first. An app opens its resources beside the logs of its worst pod.
 - **Services:** monitors with problems first, then slowest (amber above 500 ms), then a card per media tool.
+- **Storage:** every Longhorn volume with its use, 7-day growth, writes per day and state, problems first. Heavy writes and volumes about to fill wait in Later.
 
 ## Boundaries
 
