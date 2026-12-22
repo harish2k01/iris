@@ -49,14 +49,4 @@ class IrisRingTest {
         assertEquals("All areas healthy", ringDescription(domainHealth(true, all, emptyList(), emptyList())))
         assertEquals("Apps warning", ringDescription(domainHealth(true, all, listOf(event("app:x")), emptyList())))
     }
-
-    @Test fun certificateDaysAndClusterName() {
-        val now = Instant.parse("2026-12-22T00:00:00Z")
-        assertEquals(41L, daysUntil("2027-02-01T12:00:00Z", now))
-        assertEquals(0L, daysUntil("2026-12-01T00:00:00Z", now))
-        assertNull(daysUntil("", now))
-        assertEquals("olympus", clusterName("https://olympus.k8s.example.com"))
-        assertEquals("", clusterName("https://192.168.1.20:8443"))
-        assertEquals("", clusterName(null))
-    }
 }

@@ -5,7 +5,6 @@ import android.content.*
 import android.os.IBinder
 import dev.olympus.desk.data.*
 import kotlinx.coroutines.*
-import java.time.LocalTime
 
 /** User-enabled local alert watch, not a cloud push transport. */
 class AlertWatchService:Service(){
@@ -54,8 +53,6 @@ class AlertWatchService:Service(){
      LiveRepository.stream(pair).collect{frame->
       LiveRepository.applyFrame(frame);OlympusStatusWidget.publish(this@AlertWatchService);retry=1000
       val events=(LiveRepository.active+LiveRepository.events).distinctBy{it.id}
-      val sources=prefs.getStringSet("notificationSources",null)
-      val quiet=prefs.getBoolean("quietHours",false)&&quietHour(LocalTime.now().hour,prefs.getInt("quietStart",22),prefs.getInt("quietEnd",7))
       val now = System.currentTimeMillis()
       val mutes = incidentMutes.all
       val expired = mutes.filterValues { (it as? Long ?: 0L) <= now }.keys
@@ -65,16 +62,7 @@ class AlertWatchService:Service(){
        edit.apply()
       }
       if(seeded){
-       val eligible=alertCandidates(events,seen,apps=true,recoveries=prefs.getBoolean("recoveryNotifications",false)).filter { event ->
-        val channel = channel(event)
-        val enabled = when (channel) {
-         "critical" -> prefs.getBoolean("criticalNotifications", true)
-         "warning" -> prefs.getBoolean("warningNotifications", true)
-         "notices" -> prefs.getBoolean("appNotifications", true)
-         else -> true
-        }
-        enabled && (sources == null || event.source in sources) && shouldNotifyNow(quiet, incidentIsSilenced(event.id, mutes, now), channel == "critical")
-       }
+       val eligible=alertCandidates(events,seen,apps=true,recoveries=false).filterNot { incidentIsSilenced(it.id, mutes, now) }
        eligible.take(10).forEach{event->
         val detail=listOf(event.node,event.namespace,event.pod).filter{it.isNotBlank()}.joinToString(" · ")
         val silence = PendingIntent.getService(this@AlertWatchService, 2,
@@ -83,10 +71,10 @@ class AlertWatchService:Service(){
          PendingIntent.FLAG_IMMUTABLE)
         val notification=Notification.Builder(this@AlertWatchService,channel(event))
          .addAction(Notification.Action.Builder(null,"Open",content(event.id)).build())
-         .addAction(Notification.Action.Builder(null,"Silence 1 h",silence).build()).setSmallIcon(R.drawable.ic_stat_olympus).setContentTitle(incidentTitle(event)).setContentText("${event.source} · ${event.state}"+if(detail.isBlank())""else" · $detail").setContentIntent(content(event.id)).setAutoCancel(true).setOnlyAlertOnce(true).setGroup("olympus-incidents").build()
+         .addAction(Notification.Action.Builder(null,"Silence 1 h",silence).build()).setSmallIcon(R.drawable.ic_stat_olympus).setContentTitle(glanceTitle(event)).setContentText("${event.source} · ${event.state}"+if(detail.isBlank())""else" · $detail").setContentIntent(content(event.id)).setAutoCancel(true).setOnlyAlertOnce(true).setGroup("olympus-incidents").build()
         manager.notify(event.id.hashCode(),notification)
        }
-       if(eligible.size>10 && !quiet && prefs.getBoolean("appNotifications",true))manager.notify(42,Notification.Builder(this@AlertWatchService,"notices").setSmallIcon(R.drawable.ic_stat_olympus).setContentTitle("${eligible.size} cluster updates").setContentText("${eligible.size-10} additional updates · open Inbox").setContentIntent(content("-inbox-")).setAutoCancel(true).setGroup("olympus-incidents").setGroupSummary(true).build())
+       if(eligible.size>10)manager.notify(42,Notification.Builder(this@AlertWatchService,"notices").setSmallIcon(R.drawable.ic_stat_olympus).setContentTitle("${eligible.size} cluster updates").setContentText("${eligible.size-10} more · open Iris").setContentIntent(content("-inbox-")).setAutoCancel(true).setGroup("olympus-incidents").setGroupSummary(true).build())
       }
       events.forEach{seen[it.id]=it.state+"|"+it.kind.lowercase()};if(seen.size>2500){val keep=events.map{it.id}.toSet();seen.keys.retainAll(keep)};seeded=true
       manager.notify(41,ongoing(if(LiveRepository.state.contains("Partial"))"Connected · some sources unavailable"else"Connected · ${LiveRepository.active.count{it.state=="Firing"}} firing"))
@@ -95,7 +83,7 @@ class AlertWatchService:Service(){
     }catch(e:CancellationException){throw e}catch(_:Exception){ /* Reconnect below. */ }
     LiveRepository.unavailable()
     OlympusStatusWidget.publish(this@AlertWatchService)
-    manager.notify(41,ongoing("Disconnected · retrying"));LiveRepository.awaitRetry(retry);retry=(retry*2).coerceAtMost(30000)
+    manager.notify(41,ongoing("Disconnected · retrying"));delay(retry);retry=(retry*2).coerceAtMost(30000)
    }
   }
   return START_NOT_STICKY
@@ -106,8 +94,6 @@ class AlertWatchService:Service(){
 internal fun alertCandidates(events:List<LabEvent>,seen:Map<String,String>,apps:Boolean,recoveries:Boolean)=events.filter{event->
  event.id.isNotBlank()&&event.id!=""&&seen[event.id]!=event.state&&seen[event.id]!=event.state+"|"+event.kind.lowercase()&&event.source!="Test"&&event.kind!="Test"&&when(event.state){"Firing"->!isInformational(event.kind);"Resolved"->recoveries&&seen[event.id]?.substringBefore('|')=="Firing";"Notification","Activity"->apps;"Recovery"->apps&&recoveries;"Observed"->apps&&event.source !in listOf("Kubernetes","Prometheus","Argo CD")&&!isInformational(event.kind);else->false}
 }
-
-internal fun quietHour(hour:Int,start:Int,end:Int)=if(start==end)false else if(start<end)hour in start until end else hour>=start||hour<end
 
 internal fun ensureOlympusNotificationChannels(context: Context) {
  val manager = context.getSystemService(NotificationManager::class.java)
@@ -121,9 +107,6 @@ internal fun ensureOlympusNotificationChannels(context: Context) {
   NotificationChannel("resolved", "Resolved incidents", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) }
  ))
 }
-
-internal fun shouldNotifyNow(quiet: Boolean, silenced: Boolean, critical: Boolean): Boolean =
- !silenced && (!quiet || critical)
 
 internal fun incidentIsSilenced(id: String, mutes: Map<String, *>, now: Long): Boolean =
  (mutes[id] as? Long ?: 0L) > now

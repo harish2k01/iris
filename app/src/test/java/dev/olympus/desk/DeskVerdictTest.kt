@@ -38,4 +38,12 @@ class DeskVerdictTest {
         assertEquals(false, app("loki · Progressing / Synced", ""))
         assertEquals(false, app("Sonarr is down", "2026-12-23T00:09:00Z", "monitor:1"))
     }
+
+    @Test fun anApplicationReportedTwiceCountsOnce() {
+        val app = LabEvent("Argo CD", "firefly-mcp · Healthy / OutOfSync", "", "Warning", id = "app:firefly-mcp", state = "Firing")
+        val alert = LabEvent("Prometheus", "ArgoCDAppOutOfSync", "", "warning", id = "alert:1", state = "Firing", labels = mapOf("alertname" to "ArgoCDAppOutOfSync", "name" to "firefly-mcp"))
+        val other = alert.copy(id = "alert:2", labels = alert.labels + ("name" to "ghost"))
+        assertEquals(listOf("app:firefly-mcp", "alert:2"), withoutRepeats(listOf(app, alert, other)).map { it.id })
+        assertEquals(1, withoutRepeats(listOf(alert)).size)
+    }
 }

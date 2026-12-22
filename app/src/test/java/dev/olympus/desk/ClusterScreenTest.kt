@@ -3,14 +3,15 @@ package dev.olympus.desk
 import dev.olympus.desk.data.LabEvent
 import dev.olympus.desk.data.MonitorState
 import dev.olympus.desk.data.NodeMetric
-import dev.olympus.desk.data.ServiceWidgetState
-import org.junit.Assert.assertEquals
+import org.json.JSONObject
+import org.junit.Assert.*
 import org.junit.Test
 
-class LookAroundTest {
+class ClusterScreenTest {
     private fun node(name: String = "zeus", cpu: Float = 20f, memory: Float = 5f, ready: Boolean = true) =
         NodeMetric(name, "worker", 5, cpu, memory, 10f, ready = ready)
     private fun incident(id: String, node: String = "", kind: String = "warning", title: String = "t") = LabEvent("Prometheus", title, "", kind, id = id, state = "Firing", node = node)
+    private fun monitor(status: String, ms: Float?, name: String = "m") = MonitorState(name, name, "http", status, ms)
 
     @Test fun nodeHealthFollowsIncidentsReadinessAndLoad() {
         assertEquals(DomainHealth.Healthy, nodeHealth(node(), listOf(incident("alert:x", "apollo")), true))
@@ -29,21 +30,7 @@ class LookAroundTest {
         assertEquals(1, nodeIncidents("zeus", listOf(argo, incident("alert:y", "zeus", title = "LonghornDiskFilling"))).size)
     }
 
-    @Test fun chartNotesCountWhatIsMarked() {
-        assertEquals("Dashed: 3 syncs, 1 restart", markerNote(3, 1))
-        assertEquals("Dashed: 1 sync", markerNote(1, 0))
-    }
-
-    @Test fun conditionsReadAsPlainWords() {
-        assertEquals("Ready" to DomainHealth.Healthy, conditionLabel("Ready", "True"))
-        assertEquals("Not ready" to DomainHealth.Critical, conditionLabel("Ready", "False"))
-        assertEquals("No disk pressure" to DomainHealth.Healthy, conditionLabel("DiskPressure", "False"))
-        assertEquals("PID pressure" to DomainHealth.Warning, conditionLabel("PIDPressure", "True"))
-        assertEquals("Memory pressure unknown" to DomainHealth.Unknown, conditionLabel("MemoryPressure", "Unknown"))
-    }
-
     @Test fun slowMonitorsWarnAndUnreportedOnesAreUnknown() {
-        fun monitor(status: String, ms: Float?) = MonitorState("1", "m", "http", status, ms)
         assertEquals(DomainHealth.Healthy, monitorHealth(monitor("Up", 180f)))
         assertEquals(DomainHealth.Warning, monitorHealth(monitor("Up", 2400f)))
         assertEquals(DomainHealth.Critical, monitorHealth(monitor("Down", null)))
@@ -52,17 +39,21 @@ class LookAroundTest {
         assertEquals("180 ms", responseLabel(180f))
     }
 
-    @Test fun integrationCountersSkipWhatIsMissing() {
-        fun line(kind: String, vararg fields: Pair<String, Float?>) = integrationLine(ServiceWidgetState(kind, kind, mapOf(*fields), "", ""))
-        assertEquals("Queue 2 · Wanted 5", line("sonarr", "Queued" to 2f, "Wanted" to 5f, "Series" to null))
-        assertEquals("Indexers 6 · 1 issue", line("prowlarr", "Indexers" to 6f, "Health issues" to 1f))
-        assertEquals("No counters reported", line("radarr"))
+    @Test fun servicesListProblemsThenTheSlowest() {
+        val list = monitorOrder(listOf(monitor("Up", 20f, "fast"), monitor("Up", 900f, "slow"), monitor("Down", null, "down")))
+        assertEquals(listOf("down", "slow", "fast"), list.map { it.name })
     }
 
-    @Test fun degradedPartsAreCriticalAndSyncedOnesFine() {
-        assertEquals(DomainHealth.Critical, partHealth("Degraded", "Synced"))
-        assertEquals(DomainHealth.Warning, partHealth("Healthy", "OutOfSync"))
-        assertEquals(DomainHealth.Healthy, partHealth("", "Synced"))
-        assertEquals(DomainHealth.Unknown, partHealth("", ""))
+    @Test fun nodeHistoryKeepsGaps() {
+        val history = parseNodeHistory(JSONObject("""{"start":0,"end":60,"step":30,"series":[{"name":"CPU","unit":"%","points":[{"time":0,"value":12.5},{"time":30,"value":null}]}]}"""))
+        assertEquals(listOf(12.5f, null), history.series.getValue("CPU").map { it.value })
+        assertNull(history.series["Memory"])
+    }
+
+    @Test fun missingFiguresAreNotZero() {
+        assertEquals("—", percentage(null))
+        assertEquals("60%", percentage(59.6f))
+        assertEquals("—", networkLabel(1f, null))
+        assertEquals("↓ 1.2  ↑ 0.4 MiB/s", networkLabel(1.2f, .4f))
     }
 }

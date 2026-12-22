@@ -44,5 +44,6 @@ dependencies {
     implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    testImplementation("org.json:json:20261213")
     testImplementation("junit:junit:4.13.2")
 }

@@ -247,7 +247,7 @@ func enrichAlertContext(e *Event, labels map[string]string, podNodes map[string]
 		}
 	}
 	e.Labels = map[string]string{}
-	for _, key := range []string{"alertname", "severity", "namespace", "pod", "container", "node", "instance", "job", "service", "endpoint"} {
+	for _, key := range []string{"alertname", "severity", "name", "namespace", "pod", "container", "node", "instance", "job", "service", "endpoint"} {
 		if value := labels[key]; value != "" {
 			e.Labels[key] = value
 		}

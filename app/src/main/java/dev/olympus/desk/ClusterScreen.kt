@@ -1,40 +1,37 @@
 package dev.olympus.desk
 
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.olympus.desk.data.*
 import kotlin.math.roundToInt
 
-/** What the Cluster screen shows, so it can be rendered without a backend. */
-internal data class ClusterModel(
- val nodes: List<NodeMetric>, val apps: List<ServiceState>, val incidents: List<LabEvent>, val live: Boolean,
- val restarts: Int?, val certificates: CertificateSummary?, val chores: List<Chore>
-)
+/** Slower than this is worth a look; it is not an incident. */
+internal const val SLOW_MS = 500f
 
-/** "4 nodes · 20 cores · 41.5 GiB" */
-internal fun clusterSubtitle(nodes: List<NodeMetric>): String = if (nodes.isEmpty()) "" else listOf(
- "${nodes.size} node${if (nodes.size == 1) "" else "s"}", "${nodes.sumOf { it.cores }} cores",
- String.format(java.util.Locale.US, "%.1f GiB", nodes.sumOf { it.memoryTotalGiB.toDouble() })
-).joinToString(" · ")
+internal fun percentage(value: Float?): String = value?.takeIf { it.isFinite() }?.let { "${it.roundToInt()}%" } ?: "—"
 
 internal fun nodeMemory(node: NodeMetric): Float? = if (node.available && node.memoryTotalGiB > 0) node.memoryUsedGiB / node.memoryTotalGiB * 100 else null
 
@@ -43,135 +40,121 @@ internal fun nodeMemory(node: NodeMetric): Float? = if (node.available && node.m
  * reported it, which says nothing about that node.
  */
 internal fun nodeIncidents(name: String, incidents: List<LabEvent>): List<LabEvent> = incidents.filter {
- it.id == "node:$name" || it.id.startsWith("node:$name:") || (it.node == name && domainOf(it) in setOf(LabDomain.Nodes, LabDomain.Workloads, LabDomain.Storage))
+    it.id == "node:$name" || it.id.startsWith("node:$name:") || (it.node == name && domainOf(it) in setOf(LabDomain.Nodes, LabDomain.Workloads, LabDomain.Storage))
 }
 
 /** A node is as bad as its worst incident; otherwise amber only when it is close to full. */
 internal fun nodeHealth(node: NodeMetric, incidents: List<LabEvent>, live: Boolean): DomainHealth {
- val own = nodeIncidents(node.name, incidents)
- return when {
-  !live -> DomainHealth.Unknown
-  !node.ready || own.any { it.kind.equals("critical", true) } -> DomainHealth.Critical
-  own.isNotEmpty() || (node.cpuPercent.takeIf { node.available } ?: 0f) > 85f || (nodeMemory(node) ?: 0f) > 85f -> DomainHealth.Warning
-  !node.available -> DomainHealth.Unknown
-  else -> DomainHealth.Healthy
- }
+    val own = nodeIncidents(node.name, incidents)
+    return when {
+        !live -> DomainHealth.Unknown
+        !node.ready || own.any { it.kind.equals("critical", true) } -> DomainHealth.Critical
+        own.isNotEmpty() || (node.cpuPercent.takeIf { node.available } ?: 0f) > 85f || (nodeMemory(node) ?: 0f) > 85f -> DomainHealth.Warning
+        !node.available -> DomainHealth.Unknown
+        else -> DomainHealth.Healthy
+    }
+}
+
+internal fun monitorHealth(monitor: MonitorState): DomainHealth = when (monitor.status) {
+    "Up" -> if ((monitor.responseMs ?: 0f) > SLOW_MS) DomainHealth.Warning else DomainHealth.Healthy
+    "Down" -> DomainHealth.Critical
+    else -> DomainHealth.Unknown
+}
+
+/** Problems first, then slowest first: the order that answers "what is struggling?". */
+internal fun monitorOrder(monitors: List<MonitorState>): List<MonitorState> =
+    monitors.sortedWith(compareBy<MonitorState>({ when (it.status) { "Down" -> 0; "Unknown" -> 1; "Up" -> 3; else -> 2 } }, { -(it.responseMs ?: -1f) }))
+
+internal fun responseLabel(ms: Float): String = if (ms >= 1000) String.format(java.util.Locale.US, "%.1f s", ms / 1000) else "${ms.roundToInt()} ms"
+
+/** What the Cluster screen shows, so it can be rendered without a backend. */
+internal data class ClusterModel(
+    val nodes: List<NodeMetric>, val incidents: List<LabEvent>, val live: Boolean, val monitors: List<MonitorState>, val cpu: Float?, val memory: Float?
+)
+
+@Composable
+internal fun ClusterScreen(back: () -> Unit, openNode: (String) -> Unit) = ClusterContent(
+    ClusterModel(LiveRepository.nodes, currentVerdict().incidents, LiveRepository.state.startsWith("Live"), LiveRepository.monitors, LiveRepository.cpuPercent, LiveRepository.memoryPercent),
+    wideWindow(), back, openNode
+)
+
+@Composable
+internal fun ClusterContent(model: ClusterModel, wide: Boolean, back: () -> Unit, openNode: (String) -> Unit) {
+    @Composable fun totals() = Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) { Total("CPU", model.cpu); Total("Memory", model.memory) }
+    ScreenFrame("Cluster", wide, back, note = if (model.live) "" else "Last known", trailing = { if (wide) totals() }) {
+        if (wide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) { NodeTable(model, openNode) }
+            Column(Modifier.width(280.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) { ServiceList(model) }
+        } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            totals(); NodeTable(model, openNode); ServiceList(model)
+        }
+    }
 }
 
 @Composable
-internal fun ClusterOverview(openHistory: (String, String) -> Unit, openNode: (String) -> Unit, openApps: () -> Unit) {
- var range by rememberSaveable { mutableStateOf("24h") }
- val model = ClusterModel(LiveRepository.nodes, LiveRepository.services, currentVerdict().incidents, LiveRepository.state.startsWith("Live"),
-  LiveRepository.restarts24h, LiveRepository.certificates, LiveRepository.later.filter { it.kind in setOf("certificate", "volume", "churn", "upgrade") })
- val memory = LiveRepository.usedMemory?.let { used -> LiveRepository.totalMemory?.let { String.format(java.util.Locale.US, "%.1f of %.1f GiB", used, it) } } ?: "of memory"
- ClusterContent(model, wideWindow(), range, { range = it }, openNode, openApps) { modifier ->
-  TrendCard("cpu", "CPU", LiveRepository.cpuPercent, "of ${LiveRepository.totalCores} cores", range, modifier) { openHistory("cpu", range) }
-  TrendCard("memory", "Memory", LiveRepository.memoryPercent, memory, range, modifier) { openHistory("memory", range) }
- }
+private fun Total(label: String, value: Float?) = Text(buildAnnotatedString {
+    append("$label ")
+    withStyle(SpanStyle(color = DeskColors.text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)) { append(percentage(value)) }
+}, color = DeskColors.muted, fontSize = 15.sp, maxLines = 1)
+
+@Composable
+private fun ClusterCard(content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(DeskColors.surface).padding(vertical = 4.dp), content = content)
+
+@Composable
+private fun NodeTable(model: ClusterModel, open: (String) -> Unit) = ClusterCard {
+    @Composable fun RowScope.heading(text: String, weight: Float, end: Boolean = false) =
+        Text(text, Modifier.weight(weight), color = DeskColors.muted, fontSize = 14.sp, maxLines = 1, textAlign = if (end) TextAlign.End else TextAlign.Start)
+    Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 18.dp).clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        heading("Node", 1.25f); heading("CPU", 1f); heading("Memory", 1f); heading("Pods", .45f, end = true)
+    }
+    if (model.nodes.isEmpty()) Text("No node readings yet", Modifier.padding(18.dp), color = DeskColors.muted, fontSize = 16.sp)
+    model.nodes.forEach { node ->
+        HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = Glance.line)
+        val health = nodeHealth(node, model.incidents, model.live)
+        val cpu = node.cpuPercent.takeIf { node.available }
+        val memory = nodeMemory(node)
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open node") { open(node.name) }
+            .semantics(mergeDescendants = true) { contentDescription = "${node.name}, ${health.name.lowercase()}, CPU ${percentage(cpu)}, memory ${percentage(memory)}, ${node.pods ?: "unknown"} pods" }
+            .heightIn(min = 60.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(Modifier.weight(1.25f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StateMark(health, 13.dp)
+                Text(node.name, color = DeskColors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Use(cpu, Modifier.weight(1f)); Use(memory, Modifier.weight(1f))
+            Text(node.pods?.toString() ?: "—", Modifier.weight(.45f), color = Glance.unknown, fontSize = 16.sp, textAlign = TextAlign.End, maxLines = 1)
+        }
+    }
 }
 
 @Composable
-internal fun ClusterContent(
- model: ClusterModel, wide: Boolean, range: String, setRange: (String) -> Unit, openNode: (String) -> Unit, openApps: () -> Unit, trends: @Composable (Modifier) -> Unit
-) {
- Column(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-  DeskSegments(listOf("1 h", "6 h", "24 h"), range.replace("h", " h"), { setRange(it.replace(" ", "")) })
-  if (wide) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { trends(Modifier.weight(1f)) } else trends(Modifier.fillMaxWidth())
-  if (model.nodes.isEmpty()) Text("Node readings unavailable", color = DeskColors.muted, fontSize = 14.sp)
-  model.nodes.chunked(if (wide) 4 else 2).forEach { row ->
-   Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-    row.forEach { NodeCard(it, nodeHealth(it, model.incidents, model.live), nodeIncidents(it.name, model.incidents).size, Modifier.weight(1f)) { openNode(it.name) } }
-    repeat((if (wide) 4 else 2) - row.size) { Spacer(Modifier.weight(1f)) }
-   }
-  }
-  ArgoLine(model, openApps)
-  ClusterFacts(model)
- }
+private fun Use(value: Float?, modifier: Modifier) = Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    val full = (value ?: 0f) > 85f
+    Text(percentage(value), color = if (full) Glance.warnText else DeskColors.text, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+        style = LocalTextStyle.current.copy(fontFeatureSettings = TabularNumbers))
+    Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(barTrack)) {
+        Box(Modifier.fillMaxWidth(((value ?: 0f) / 100f).coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(if (full) Glance.warn else DeskColors.blue))
+    }
 }
+
+internal val barTrack = androidx.compose.ui.graphics.Color(0xFF262D36)
 
 @Composable
-private fun NodeCard(node: NodeMetric, health: DomainHealth, incidents: Int, modifier: Modifier, open: () -> Unit) {
- val shape = RoundedCornerShape(14.dp)
- val note = when { !node.ready -> "Not ready"; incidents > 0 -> "$incidents need${if (incidents == 1) "s" else ""} you"; else -> "" }
- Column(modifier.clip(shape).background(DeskColors.surface).then(if (health == DomainHealth.Critical) Modifier.border(1.dp, Color(0xFF3A1D1A), shape) else Modifier)
-  .clickable(role = Role.Button, onClickLabel = "Open node", onClick = open).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-   StateMark(health)
-   Text(node.name, color = DeskColors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-  }
-  Text(note.ifBlank { listOfNotNull(node.role.takeIf(String::isNotBlank), node.pods?.let { "$it pods" }).joinToString(" · ") },
-   color = if (note.isBlank()) DeskColors.muted else if (health == DomainHealth.Critical) Glance.critText else Glance.warnText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-  @Composable fun use(label: String, value: Float?) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-   Text(label, Modifier.width(with(LocalDensity.current) { 12.sp.toDp() * 2.6f }), color = DeskColors.muted, fontSize = 12.sp, maxLines = 1)
-   ClusterResourceBar(value, Modifier.weight(1f))
-   Text(clusterPercentage(value), Modifier.width(with(LocalDensity.current) { 12.sp.toDp() * 2.8f }), color = DeskColors.text, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1)
-  }
-  use("CPU", node.cpuPercent.takeIf { node.available })
-  use("Mem", nodeMemory(node))
- }
-}
-
-@Composable
-private fun ArgoLine(model: ClusterModel, open: () -> Unit) {
- val troubled = model.apps.filter { it.health != "Healthy" || it.sync != "Synced" }
- Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(DeskColors.surface).clickable(role = Role.Button, onClickLabel = "Show all apps", onClick = open)
-  .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-  Column(Modifier.weight(1f)) {
-   Text(if (model.apps.isEmpty()) "No Argo CD apps reported" else "${model.apps.count { it.sync == "Synced" }}/${model.apps.size} apps synced", color = DeskColors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-   if (troubled.isNotEmpty()) Text("Needs a look: " + troubled.take(3).joinToString { it.name } + if (troubled.size > 3) " +${troubled.size - 3}" else "", color = Glance.warnText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-  }
-  Text("All apps ›", color = Color(0xFFB7ABFF), fontSize = 14.sp)
- }
-}
-
-@Composable
-private fun ClusterFacts(model: ClusterModel) {
- val lines = listOfNotNull(
-  model.restarts?.let { "$it container restart${if (it == 1) "" else "s"} in 24 h" },
-  model.certificates?.let { certificateLine(it) }
- ) + model.chores.map { it.title }
- if (lines.isEmpty()) return
- Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(DeskColors.surface).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-  SectionLabel("Upkeep")
-  lines.forEach { Text(it, color = DeskColors.text, fontSize = 14.sp, lineHeight = 19.sp) }
- }
-}
-
-@Composable
-internal fun ClusterFilter(label: String, selected: Boolean, onClick: () -> Unit) {
- Box(
-  Modifier.heightIn(min = 32.dp).clip(RoundedCornerShape(20.dp))
-   .background(if (selected) DeskColors.blue.copy(alpha = .19f) else DeskColors.raised)
-   .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-   .padding(horizontal = 12.dp),
-  contentAlignment = Alignment.Center
- ) {
-  Text(label, color = if (selected) DeskColors.blue else DeskColors.text,
-   fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
- }
-}
-
-internal fun clusterPercentage(value: Float?): String =
- value?.takeIf { it.isFinite() }?.let { "${it.roundToInt()}%" } ?: "—"
-
-@Composable
-internal fun ClusterResourceBar(value: Float?, modifier: Modifier = Modifier, warnWhenFull: Boolean = true) {
- LinearProgressIndicator(
-  progress = { ((value ?: 0f) / 100f).coerceIn(0f, 1f) },
-  modifier = modifier.height(6.dp).clip(RoundedCornerShape(3.dp)),
-  color = if (warnWhenFull && (value ?: 0f) > 85f) Glance.warn else DeskColors.blue,
-  trackColor = DeskColors.track,
-  drawStopIndicator = {}
- )
-}
-
-/** "12 certificates · next renews in 9 days (wildcard-lab)". */
-internal fun certificateLine(c: dev.olympus.desk.data.CertificateSummary, now: java.time.Instant = java.time.Instant.now()): String {
- val days = runCatching { java.time.Duration.between(now, java.time.Instant.parse(c.nextExpiry)).toDays() }.getOrNull()
- val next = when {
-  days == null -> ""
-  days < 0 -> " · ${c.nextName} has expired"
-  else -> " · next renews in $days days" + if (c.nextName.isNotBlank()) " (${c.nextName})" else ""
- }
- return "${c.total} certificate${if (c.total == 1) "" else "s"}$next"
+private fun ServiceList(model: ClusterModel) = ClusterCard {
+    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Services", Modifier.weight(1f), color = DeskColors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        if (model.monitors.isNotEmpty()) Text("${model.monitors.count { it.status == "Up" }} of ${model.monitors.size} up", color = DeskColors.muted, fontSize = 14.sp)
+    }
+    if (model.monitors.isEmpty()) Text("Uptime Kuma hasn't reported yet", Modifier.padding(18.dp), color = DeskColors.muted, fontSize = 16.sp)
+    monitorOrder(model.monitors).forEach { monitor ->
+        HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = Glance.line)
+        val health = if (model.live) monitorHealth(monitor) else DomainHealth.Unknown
+        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.heightIn(min = 48.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StateMark(health, 13.dp)
+            Text(monitor.name, Modifier.weight(1f), color = DeskColors.text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (monitor.status == "Up") monitor.responseMs?.let(::responseLabel) ?: "Up" else monitor.status, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                color = when (health) { DomainHealth.Critical -> Glance.critText; DomainHealth.Warning -> Glance.warnText; else -> DeskColors.text },
+                style = LocalTextStyle.current.copy(fontFeatureSettings = TabularNumbers))
+        }
+    }
 }

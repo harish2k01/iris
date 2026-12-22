@@ -25,9 +25,6 @@ internal object Actions {
     fun restart(pair: Pair<String, String>, target: RestartTarget) =
         post(pair, "/v1/actions/restart", JSONObject().put("namespace", target.namespace).put("kind", target.kind).put("name", target.name))
 
-    fun deletePod(pair: Pair<String, String>, namespace: String, pod: String) =
-        post(pair, "/v1/actions/delete-pod", JSONObject().put("namespace", namespace).put("name", pod))
-
     fun sync(pair: Pair<String, String>, app: String) =
         post(pair, "/v1/actions/sync", JSONObject().put("name", app))
 

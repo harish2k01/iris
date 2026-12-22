@@ -13,7 +13,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.*
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.sp
@@ -84,7 +83,7 @@ class MainActivity:ComponentActivity(){
                                 LiveRepository.unavailable()
                             }
                             OlympusStatusWidget.publish(this@MainActivity)
-                            LiveRepository.awaitRetry(retry)
+                            delay(retry)
                             retry = (retry * 2).coerceAtMost(30_000)
                         }
                     }

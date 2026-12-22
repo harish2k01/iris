@@ -48,9 +48,10 @@ class GlanceTest {
         assertEquals("ghost degraded", title("ghost · Degraded / OutOfSync"))
     }
 
-    @Test fun incidentCardsNeverOverflow() {
-        assertEquals(3, incidentCardLimit(324f, 1f))
-        assertEquals(2, incidentCardLimit(325f, 1.2f))
-        assertEquals(1, incidentCardLimit(120f, 1f))
+    @Test fun aProblemSaysWhereItIs() {
+        val pod = LabEvent("Kubernetes", "t", "", "critical", id = "crashloop:x", state = "Firing", namespace = "media", node = "zeus")
+        assertEquals("media · on zeus", glancePlace(pod))
+        assertEquals("firefly", glancePlace(pod.copy(id = "app:firefly", namespace = "firefly")))
+        assertEquals("Uptime Kuma", glancePlace(LabEvent("Uptime Kuma", "t", "", "critical", id = "monitor:4", state = "Firing")))
     }
 }
