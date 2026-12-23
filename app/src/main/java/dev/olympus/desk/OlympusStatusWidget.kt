@@ -10,7 +10,6 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Path
@@ -73,7 +72,7 @@ open class OlympusStatusWidget : AppWidgetProvider() {
             if (ids.isEmpty()) return
             val now = Instant.now()
             val state = currentVerdict()
-            val figures = listOfNotNull(LiveRepository.cpuPercent?.let { "CPU ${clusterPercentage(it)}" }, LiveRepository.memoryPercent?.let { "memory ${clusterPercentage(it)}" }).joinToString(" · ")
+            val figures = listOfNotNull(LiveRepository.cpuPercent?.let { "CPU ${percentage(it)}" }, LiveRepository.memoryPercent?.let { "memory ${percentage(it)}" }).joinToString(" · ")
             // The time is when the figures were read, to the minute: a widget need not redraw every few seconds.
             val at = runCatching { Instant.parse(LiveRepository.time).toEpochMilli() / 60_000 * 60_000 }.getOrDefault(0)
             val encoded = WidgetState(state.verdict, state.incidents.map(::glanceTitle), currentHealth(now), figures, at).encode()
@@ -112,7 +111,7 @@ internal fun widgetViews(context: Context, state: WidgetState, shape: WidgetShap
     views.setImageViewBitmap(R.id.widget_ring, widgetRing(state, ring))
     views.setTextViewText(R.id.widget_verdict, state.headline)
     views.setTextColor(R.id.widget_verdict, glanceAccent(state.verdict).toArgb())
-    val time = if (state.at > 0) localTime(Instant.ofEpochMilli(state.at).toString()).substringAfter("· ").substringBeforeLast(':') else ""
+    val time = if (state.at > 0) java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.systemDefault()).format(Instant.ofEpochMilli(state.at)) else ""
     val stamp = when {
         state.at <= 0 -> "Open Iris to update"
         state.verdict == Verdict.Unknown -> "Last heard $time"

@@ -1,7 +1,6 @@
 package dev.olympus.desk.data
 
 internal fun isInformational(severity:String)=severity.lowercase() in listOf("info","informational","debug","notice")
-internal fun needsAttention(e:LabEvent)=e.state=="Unknown" || (e.state in listOf("Firing","Pending")&&!isInformational(e.kind))
 
 /** Current-state wording is separate from the original payload kept in technical details. */
 internal fun incidentTitle(event:LabEvent):String {

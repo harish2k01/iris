@@ -34,8 +34,13 @@ type historyQuery struct { Name, Unit, Expression string }
 var historyIdentity = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,253}$`)
 
 // Restrict historical readings to exporters whose IP is reported by a Kubernetes node.
-func clusterNodeMetric(expression string) string {
-	return `(label_replace(` + expression + `, "node_ip", "$1", "instance", "^([^:]+):.*$") and on(node_ip) label_replace(kube_node_info{internal_ip!=""}, "node_ip", "$1", "internal_ip", "(.+)"))`
+func clusterNodeMetric(expression string) string { return nodeMetric(expression, "") }
+
+// nodeMetric limits a reading to one node when name is set. Callers validate the name.
+func nodeMetric(expression, name string) string {
+	selector := `internal_ip!=""`
+	if name != "" { selector += `,node=` + strconv.Quote(name) }
+	return `(label_replace(` + expression + `, "node_ip", "$1", "instance", "^([^:]+):.*$") and on(node_ip) label_replace(kube_node_info{` + selector + `}, "node_ip", "$1", "internal_ip", "(.+)"))`
 }
 
 // The phone selects a supported measurement, never arbitrary PromQL or a URL.
@@ -52,6 +57,15 @@ func historyQueries(v url.Values) ([]historyQuery, error) {
 		return []historyQuery{metric,
 			{"Argo CD sync", "sync-marker", `sum(increase(argocd_app_sync_total{phase="Succeeded"}[5m]))`},
 			{"Container restart", "restart-marker", `sum(increase(kube_pod_container_status_restarts_total[5m]))`},
+		}, nil
+	case "node":
+		if !valid("node") { return nil, fmt.Errorf("invalid node") }
+		name := v.Get("node")
+		total := nodeMetric(`node_memory_MemTotal_bytes{job="node-exporter"}`, name)
+		available := nodeMetric(`node_memory_MemAvailable_bytes{job="node-exporter"}`, name)
+		return []historyQuery{
+			{"CPU", "%", `100 * (1 - avg(` + nodeMetric(`rate(node_cpu_seconds_total{job="node-exporter",mode="idle"}[5m])`, name) + `))`},
+			{"Memory", "%", "100 * (1 - sum(" + available + ") / sum(" + total + "))"},
 		}, nil
 	case "monitor":
 		if !valid("id") { return nil, fmt.Errorf("invalid monitor") }

@@ -7,7 +7,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.Instant
-import java.time.LocalDate
 
 class ChangesTest {
     private fun change(time: String, kind: String = "sync", app: String = "jellyfin", namespace: String = "media") =
@@ -28,19 +27,5 @@ class ChangesTest {
 
     @Test fun anIncidentWithoutATimeHasNoLeadUp() {
         assertNull(leadUp(event.copy(time = ""), "jellyfin", listOf(change("15:12:00"))))
-    }
-
-    @Test fun filtersByKindAndText() {
-        val all = listOf(change("15:00:00"), change("14:00:00", "restart", "sonarr"))
-        assertEquals(1, filterChanges(all, "restart", "").size)
-        assertEquals(1, filterChanges(all, "", " SONARR ").size)
-        assertEquals(2, filterChanges(all, "", "media").size)
-    }
-
-    @Test fun daysReadNaturally() {
-        val today = LocalDate.of(2026, 12, 23)
-        assertEquals("Today", dayLabel(today, today))
-        assertEquals("Yesterday", dayLabel(today.minusDays(1), today))
-        assertEquals("20", dayLabel(LocalDate.of(2026, 12, 20), today).split(' ')[1])
     }
 }

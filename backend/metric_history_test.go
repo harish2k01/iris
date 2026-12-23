@@ -80,3 +80,24 @@ func TestClusterHistoryUsesFixedQueriesAndSeparateChangeMarkers(t *testing.T) {
 		}
 	}
 }
+
+func TestNodeHistoryIsLimitedToOneNode(t *testing.T) {
+	queries, err := historyQueries(url.Values{"kind": {"node"}, "node": {"athena"}})
+	if err != nil || len(queries) != 2 || queries[0].Name != "CPU" || queries[1].Name != "Memory" {
+		t.Fatalf("unexpected queries: %v %v", queries, err)
+	}
+	for _, query := range queries {
+		if !strings.Contains(query.Expression, `kube_node_info{internal_ip!="",node="athena"}`) {
+			t.Errorf("%s is not limited to the node: %s", query.Name, query.Expression)
+		}
+	}
+	for _, name := range []string{"", `a"} or up{x="`, "a b"} {
+		if _, err := historyQueries(url.Values{"kind": {"node"}, "node": {name}}); err == nil {
+			t.Errorf("accepted node %q", name)
+		}
+	}
+	cluster, _ := historyQueries(url.Values{"kind": {"cluster-cpu"}})
+	if strings.Contains(cluster[0].Expression, "node=\"") {
+		t.Error("cluster history must cover every node")
+	}
+}
