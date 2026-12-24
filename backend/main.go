@@ -115,6 +115,7 @@ type server struct {
 	historyStore                            historyStore
 	volumes                                 storageCache
 	changeLog                               changeCache
+	rackFeed                                rackCache
 	started                                 time.Time
 	integrations                            []IntegrationConfig
 	podNodes                                map[string]string
@@ -546,6 +547,7 @@ func main() {
 	s.loadIntegrations()
 	s.live.changed = make(chan struct{})
 	go s.run(context.Background())
+	go s.serveRack()
 	for _, path := range []string{"/api/v1/nodes", "/api/v1/events", "/apis/argoproj.io/v1alpha1/applications"} {
 		go s.watch(context.Background(), path)
 	}

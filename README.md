@@ -35,6 +35,14 @@ The API exposes authenticated `GET /v1/snapshot`, `GET /v1/events`, `GET /v1/eve
 
 The development build also accepts `backendUrl` and `pairToken` intent extras, which skip the connect screen. Kubernetes credentials remain inside the backend pod.
 
+### Rack feed
+
+With `RACK_ADDR` set (for example `:8081`), a second port serves `GET /rack` and nothing else. It needs no token because it holds only what the public portfolio shows: machine name, role, up or down, cores, memory size, CPU and memory rounded to 5%, uptime in days and pod count. It never contains addresses, application names, alerts, versions or logs; `backend/rack.go` copies each field by hand. Reach it only through the in-cluster `olympus-rack` Service.
+
+- Kubernetes nodes appear and disappear by themselves. Describe a node's hardware with `kubectl annotate node <name> rack.harish2k01.xyz/model="..."`.
+- A node that is a Proxmox guest is placed inside its host when the guest's name contains the node's name.
+- Other Proxmox guests stay hidden unless named in `RACK_GUESTS` (default `truenas,jellyfin`).
+
 ## Backend debugging
 
 The backend writes structured JSON logs to stdout. `LOG_LEVEL` accepts `DEBUG`, `INFO`, `WARN`, or `ERROR` (default `INFO`). Request logs include a generated request ID, route class, method, status, and elapsed milliseconds. Collection logs include a collection ID, duration, resource counts, and partial-data status. Upstream errors carry the corresponding request/collection ID; debug logging adds upstream response timing. Stream connections, webhook acceptance, and history failures have distinct event names.
