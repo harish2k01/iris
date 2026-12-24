@@ -101,8 +101,8 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: api
-          image: ghcr.io/harish2k01/olympus-backend:acc7f20db0d172abe1e1140d6a5427c237b77727
-          ports: [{name: http, containerPort: 8080}]
+          image: ghcr.io/harish2k01/olympus-backend:629bd1306687d3fc795816e0c2807d056c84fc3a
+          ports: [{name: http, containerPort: 8080}, {name: rack, containerPort: 8081}]
           envFrom:
             - secretRef: {name: olympus-auth}
             - secretRef: {name: olympus-integrations, optional: true}
@@ -111,6 +111,8 @@ spec:
             - {name: ARGOCD_URL, value: "https://argocd.k8s.harish2k01.xyz"}
             - {name: GRAFANA_URL, value: "https://grafana.k8s.harish2k01.xyz"}
             - {name: ACTIONS_ENABLED, value: "true"}
+            # Read-only machine summary for the portfolio. Leave unset to switch it off.
+            - {name: RACK_ADDR, value: ":8081"}
             - {name: SNOOZE_FILE, value: /data/snoozes.json}
           volumeMounts:
             - {name: history, mountPath: /data}
@@ -149,6 +151,17 @@ metadata:
 spec:
   selector: {app: olympus-backend}
   ports: [{name: http, port: 8080, targetPort: http}]
+---
+# In-cluster only: no HTTPRoute may point here. The portfolio reads it at
+# http://olympus-rack.olympus.svc.cluster.local:8081/rack.
+apiVersion: v1
+kind: Service
+metadata:
+  name: olympus-rack
+  namespace: olympus
+spec:
+  selector: {app: olympus-backend}
+  ports: [{name: rack, port: 8081, targetPort: rack}]
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
