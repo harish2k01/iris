@@ -11,12 +11,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.ColorProducer
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -122,14 +124,15 @@ private fun ringLinks(from: String, to: String) = from != to && setOf(from, to) 
 
 /**
  * Shows one screen per route. Between the glance ("") and the cluster the ring travels, so [content] gets the
- * modifier that marks the ring and how far the cluster has arrived; every other change is immediate.
+ * modifier that marks the ring and how far its screen has arrived; every other change is immediate. The two
+ * screens fade their own parts, because fading a whole screen costs an old phone half its frames.
  */
 @Composable
 internal fun RingScreens(route: String, content: @Composable (shown: String, ring: Modifier, arrival: () -> Float) -> Unit) {
     SharedTransitionLayout(Modifier.fillMaxSize()) {
         val screens = updateTransition(route, label = "screen")
         screens.AnimatedContent(Modifier.fillMaxSize(), transitionSpec = {
-            if (ringLinks(initialState, targetState)) fadeIn(tween(RING_TRAVEL_MS)) togetherWith fadeOut(tween(RING_TRAVEL_MS))
+            if (ringLinks(initialState, targetState)) EnterTransition.None togetherWith ExitTransition.KeepUntilTransitionsFinished
             else EnterTransition.None togetherWith ExitTransition.None
         }) { shown ->
             val ring = if (shown.isEmpty() || shown == "cluster") Modifier.sharedBounds(
@@ -138,16 +141,19 @@ internal fun RingScreens(route: String, content: @Composable (shown: String, rin
                 enter = fadeIn(if (shown.isEmpty()) tween(120) else tween(200, RING_TRAVEL_MS - 200)), exit = fadeOut(if (shown.isEmpty()) tween(200, RING_TRAVEL_MS - 200) else tween(120)),
                 boundsTransform = { _, _ -> tween(RING_TRAVEL_MS, easing = FastOutSlowInEasing) }
             ) else Modifier
-            val arrival = if (shown == "cluster" && ringLinks(screens.currentState, screens.targetState))
+            val linked = ringLinks(screens.currentState, screens.targetState)
+            val arrival = if (linked)
                 transition.animateFloat({ tween(RING_TRAVEL_MS, easing = LinearEasing) }, label = "arrival") { if (it == EnterExitState.Visible) 1f else 0f } else null
-            Box(Modifier.fillMaxSize().background(Glance.ground)) { content(shown, ring) { arrival?.value ?: 1f } }
+            Box(if (linked) Modifier.fillMaxSize() else Modifier.fillMaxSize().background(Glance.ground)) { content(shown, ring) { arrival?.value ?: 1f } }
         }
     }
 }
 
 /** Rises into place, each [index] a little after the one before. */
-internal fun Modifier.rise(index: Int, arrival: () -> Float) = graphicsLayer {
+internal fun Modifier.rise(index: Int, arrival: () -> Float, distance: Dp = 32.dp) = graphicsLayer {
     val part = FastOutSlowInEasing.transform(((arrival() - .15f - index.coerceAtMost(4) * .08f) / .5f).coerceIn(0f, 1f))
     alpha = part
-    translationY = (1 - part) * 32.dp.toPx()
+    // Fades each piece by itself instead of through a layer in between.
+    compositingStrategy = CompositingStrategy.ModulateAlpha
+    translationY = (1 - part) * distance.toPx()
 }
