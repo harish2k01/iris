@@ -1,5 +1,23 @@
 package dev.olympus.desk
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.ripple
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -73,7 +91,7 @@ internal fun isNightHour(hour: Int, start: Int = 23, end: Int = 7): Boolean =
     if (start <= end) hour in start until end else hour >= start || hour < end
 
 internal fun glanceHeadline(state: VerdictState): String = when (state.verdict) {
-    Verdict.Calm -> "All clear"
+    Verdict.Calm -> "Healthy"
     Verdict.Unknown -> "Unknown"
     else -> if (state.incidents.size == 1) "1 needs you" else "${state.incidents.size} need you"
 }
@@ -95,26 +113,13 @@ internal fun eventAge(event: LabEvent, now: java.time.Instant): String {
     }
 }
 
+/** A green heart, or a dashed ring when nobody can say. [beat] is the heart's size, read while drawing. */
 @Composable
-private fun GlanceMark(verdict: Verdict, size: Dp) {
-    Canvas(Modifier.size(size)) {
+private fun GlanceMark(verdict: Verdict, size: Dp, beat: () -> Float) {
+    if (verdict == Verdict.Calm) Canvas(Modifier.size(size).graphicsLayer { scaleX = beat(); scaleY = beat() }) { drawPath(heartPath(this.size.minDimension), Glance.ok) }
+    else Canvas(Modifier.size(size)) {
         val s = this.size.minDimension
-        when (verdict) {
-            Verdict.Calm -> {
-                drawCircle(Color(0xFF123526))
-                drawPath(Path().apply {
-                    moveTo(s * .29f, s * .52f); lineTo(s * .42f, s * .65f); lineTo(s * .71f, s * .35f)
-                }, Glance.ok, style = Stroke(width = s * .09f))
-            }
-            Verdict.Unknown -> drawCircle(Glance.muted, radius = s * .44f,
-                style = Stroke(width = s * .06f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(s * .12f, s * .1f))))
-            else -> {
-                val color = if (verdict == Verdict.Critical) Glance.crit else Glance.warn
-                drawPath(Path().apply { moveTo(s / 2, s * .1f); lineTo(s * .94f, s * .88f); lineTo(s * .06f, s * .88f); close() }, color)
-                drawLine(Glance.ground, Offset(s / 2, s * .38f), Offset(s / 2, s * .6f), strokeWidth = s * .08f)
-                drawCircle(Glance.ground, radius = s * .055f, center = Offset(s / 2, s * .73f))
-            }
-        }
+        drawCircle(Glance.muted, radius = s * .44f, style = Stroke(width = s * .06f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(s * .12f, s * .1f))))
     }
 }
 
@@ -163,7 +168,9 @@ internal fun SeverityDot(critical: Boolean, side: Dp = 14.dp) {
 /** Everything the glance draws, so the layouts can be rendered without a backend. */
 internal data class GlanceModel(
     val clock: String, val date: String, val state: VerdictState, val health: Map<LabDomain, DomainHealth>,
-    val ages: Map<String, String>, val later: List<String>, val stale: String
+    val ages: Map<String, String>, val later: List<String>, val stale: String,
+    /** A firing problem is hidden by a snooze, so a calm verdict is not a fix. */
+    val snoozed: Boolean = false
 )
 
 /** "firefly · on zeus": enough to know where to look. */
@@ -189,27 +196,49 @@ private fun ProblemRow(event: LabEvent, age: String, open: () -> Unit) {
     }
 }
 
-/** The ring and the clock in it. Text scales with the ring, not with the system font size, so it always fits. */
+/** The ring and the clock in it. Text scales with the ring, not with the system font size, so it always fits. [night] runs from day (0) to night (1). */
 @Composable
-private fun RingClock(clock: String, below: String, health: Map<LabDomain, DomainHealth>, night: Boolean, side: Dp, modifier: Modifier = Modifier, open: (() -> Unit)? = null) {
+private fun RingClock(clock: String, date: String, headline: String, health: Map<LabDomain, DomainHealth>, night: () -> Float, asleep: Boolean, side: Dp,
+    glow: () -> Float, sweep: () -> Float, modifier: Modifier, open: () -> Unit) {
     val density = LocalDensity.current
     fun scaled(fraction: Float) = with(density) { (side * fraction).toSp() }
-    Box(modifier.size(side).clip(CircleShape).then(if (open == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "Open cluster", onClick = open)), contentAlignment = Alignment.Center) {
-        IrisRing(health, night, Modifier.fillMaxSize())
+    val source = remember { MutableInteractionSource() }
+    val dusk by remember(night) { derivedStateOf { night() > 0f } }
+    val small = LocalTextStyle.current.copy(fontSize = scaled(.055f), lineHeight = scaled(.07f))
+    Box(modifier.size(side).clickable(source, null, role = Role.Button, onClickLabel = "Open cluster", onClick = open), contentAlignment = Alignment.Center) {
+        // The glow reaches past the circle, so only the touch is clipped to it.
+        Box(Modifier.fillMaxSize().clip(CircleShape).indication(source, ripple()))
+        IrisRing(health, Modifier.fillMaxSize(), night = night, glow = glow, sweep = sweep)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(clock, color = if (night) Glance.night else Glance.text, fontSize = scaled(.27f), lineHeight = scaled(.29f), letterSpacing = (-.02).em,
-                fontWeight = if (night) FontWeight.Medium else FontWeight.SemiBold, maxLines = 1, softWrap = false, style = LocalTextStyle.current.copy(fontFeatureSettings = TabularNumbers))
-            Text(below, color = if (night) Glance.night else Glance.muted, fontSize = scaled(.055f), lineHeight = scaled(.07f), maxLines = 1)
+            RollingClock(clock, moving = !asleep, TextStyle(fontSize = scaled(.27f), lineHeight = scaled(.29f), letterSpacing = (-.02).em, fontWeight = FontWeight.SemiBold, fontFeatureSettings = TabularNumbers)) {
+                lerp(Glance.text, Glance.night, night())
+            }
+            // The date makes way for the verdict, which has nowhere else to be at night.
+            Box(contentAlignment = Alignment.Center) {
+                if (!asleep) BasicText(date, Modifier.graphicsLayer { alpha = (1 - night() * 2).coerceIn(0f, 1f) }, style = small, color = { Glance.muted }, maxLines = 1)
+                if (dusk) BasicText(headline, Modifier.graphicsLayer { alpha = (night() * 2 - 1).coerceIn(0f, 1f) }, style = small, color = { Glance.night }, maxLines = 1)
+            }
         }
     }
 }
 
+/** What the glance's ring becomes on the cluster screen. */
 @Composable
-private fun Headline(state: VerdictState, size: TextUnit, mark: Boolean) = Row(
+internal fun MiniRing(clock: String, health: Map<LabDomain, DomainHealth>, modifier: Modifier) {
+    val size = with(LocalDensity.current) { 13.dp.toSp() }
+    Box(modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        IrisRing(health, Modifier.fillMaxSize(), bold = true)
+        Text(clock, color = Glance.text, fontSize = size, lineHeight = size, letterSpacing = (-.02).em, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+            style = LocalTextStyle.current.copy(fontFeatureSettings = TabularNumbers))
+    }
+}
+
+@Composable
+private fun Headline(state: VerdictState, size: TextUnit, mark: Boolean, beat: () -> Float) = Row(
     Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)
 ) {
-    if (mark) GlanceMark(state.verdict, 52.dp)
+    if (mark) GlanceMark(state.verdict, 52.dp, beat)
     Text(glanceHeadline(state), color = glanceAccent(state.verdict), fontSize = size, lineHeight = size * 1.1f, letterSpacing = (-.015).em, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
 }
 
@@ -223,46 +252,96 @@ private fun QuietLine(model: GlanceModel, align: TextAlign = TextAlign.Start) {
     }, color = Glance.muted, fontSize = 16.sp, lineHeight = 23.sp, textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
-/** The day glance. Landscape puts the ring beside the verdict; portrait stacks them. */
+/** What the glance last said, kept while another screen is open, so a fix made there still gets its sweep. */
+internal class GlanceMemory { var verdict: Verdict? = null }
+
+/** How the glance is moving; the defaults are a still day. */
+internal class GlanceMotion(val night: () -> Float = { 0f }, val dark: Boolean = false, val memory: GlanceMemory = GlanceMemory(), val ring: Modifier = Modifier, val wake: () -> Unit = {})
+
+/**
+ * The glance. Landscape puts the ring beside the verdict; portrait stacks them. At night only the ring
+ * stays, dim and in the middle, and a touch anywhere brings back the day.
+ */
 @Composable
-internal fun GlanceContent(model: GlanceModel, wide: Boolean, shift: Dp, openProblem: (LabEvent) -> Unit, openCluster: () -> Unit, openSettings: () -> Unit) {
+internal fun GlanceContent(model: GlanceModel, wide: Boolean, shift: Dp, openProblem: (LabEvent) -> Unit, openCluster: () -> Unit, openSettings: () -> Unit, motion: GlanceMotion = GlanceMotion()) {
     // The glance is already sized for a distance; very large system text would only push the verdict off it.
     val density = LocalDensity.current
+    val night = motion.night
+    val asleep by remember(night) { derivedStateOf { night() >= 1f } }
+    val verdict = model.state.verdict
+    val pulse = rememberPulse(alive = verdict == Verdict.Calm && !motion.dark)
+    val sweep = remember { Animatable(0f) }
+    LaunchedEffect(verdict) {
+        val fixed = wasFixed(motion.memory.verdict, verdict, model.snoozed) && !motion.dark
+        motion.memory.verdict = verdict
+        sweep.snapTo(0f)
+        if (fixed) sweep.animateTo(1f, tween(1200, 500))
+    }
     CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.2f))) {
-        val problems = model.state.incidents
-        BoxWithConstraints(Modifier.fillMaxSize().background(Glance.ground).windowInsetsPadding(WindowInsets.displayCutout).offset(x = shift, y = -shift)) {
+        val cutout = WindowInsets.displayCutout
+        val direction = LocalLayoutDirection.current
+        // A static picture burns into the panel, so all of it moves a little every minute.
+        BoxWithConstraints(Modifier.fillMaxSize().drawBehind { drawRect(lerp(Glance.ground, Color.Black, night())) }.windowInsetsPadding(cutout).offset(x = shift, y = -shift)) {
             val screen = maxWidth
             val ring = if (wide) minOf(maxHeight * .86f, maxWidth * .4f, 460.dp) else minOf(maxWidth * .8f, maxHeight * .4f, 420.dp)
-            @Composable fun list(modifier: Modifier) = Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                problems.forEach { ProblemRow(it, model.ages[it.id].orEmpty()) { openProblem(it) } }
+            val left = if (wide) 32.dp else (maxWidth - ring) / 2
+            val top = if (wide) (maxHeight - ring) / 2 else 72.dp
+            val day = Modifier.graphicsLayer { alpha = (1 - night() * 1.6f).coerceIn(0f, 1f) }
+            if (!asleep) {
+                if (wide) Verdicts(model, screen - ring, pulse, openProblem, wide = true, day.fillMaxSize().padding(start = 32.dp + ring + 36.dp, end = 28.dp, top = 22.dp, bottom = 22.dp))
+                else Verdicts(model, screen, pulse, openProblem, wide = false, day.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 72.dp + ring + 28.dp, bottom = 24.dp))
+                Box(day.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp).size(48.dp).clip(CircleShape).semantics { contentDescription = "Settings" }
+                    .clickable(role = Role.Button, onClick = openSettings), contentAlignment = Alignment.Center) { LabGlyph("Sliders", Glance.faint, 22.dp, decorative = true) }
             }
-            if (wide) Row(Modifier.fillMaxSize().padding(start = 32.dp, end = 28.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (problems.isEmpty()) 48.dp else 36.dp)) {
-                RingClock(model.clock, model.date, model.health, night = false, ring, open = openCluster)
-                Column(Modifier.weight(1f).padding(vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    // Sized to the space so "All clear" never runs under the settings button or off a narrow phone.
-                    Headline(model.state, if (problems.isEmpty()) minOf(60f, (screen.value - ring.value - 170) / 6.4f).sp else 44.sp, mark = problems.isEmpty())
-                    if (problems.isEmpty()) QuietLine(model) else list(Modifier.weight(1f, fill = false))
-                }
-            } else Column(Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 72.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
-                RingClock(model.clock, model.date, model.health, night = false, ring, open = openCluster)
-                Headline(model.state, 46.sp, mark = problems.isEmpty())
-                if (problems.isEmpty()) Spacer(Modifier.weight(1f)) else list(Modifier.fillMaxWidth().weight(1f))
-                QuietLine(model, TextAlign.Center)
-            }
-            Box(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp).size(48.dp).clip(CircleShape).semantics { contentDescription = "Settings" }
-                .clickable(role = Role.Button, onClick = openSettings), contentAlignment = Alignment.Center) { LabGlyph("Sliders", Glance.faint, 22.dp, decorative = true) }
+            val nightSide = minOf(maxWidth, maxHeight, 460.dp) * .86f
+            RingClock(model.clock, model.date, glanceHeadline(model.state), model.health, night, asleep, ring, { pulse.glow }, { sweep.value },
+                Modifier.offset(left, top).graphicsLayer {
+                    // Once the verdict is gone, to the middle of the whole screen, past the cutout that the day view avoids.
+                    val part = FastOutSlowInEasing.transform(((night() - .6f) / .4f).coerceIn(0f, 1f))
+                    translationX = part * ((screen / 2 - left - ring / 2).toPx() + (cutout.getRight(this, direction) - cutout.getLeft(this, direction)) / 2f)
+                    translationY = part * ((this@BoxWithConstraints.maxHeight / 2 - top - ring / 2).toPx() + (cutout.getBottom(this) - cutout.getTop(this)) / 2f)
+                    val scale = 1 + part * (nightSide / ring - 1)
+                    scaleX = scale; scaleY = scale
+                }.then(motion.ring), openCluster)
         }
+        if (motion.dark) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Show the day view", role = Role.Button, onClick = motion.wake))
     }
 }
 
-/** The night view: black, a faint ring and a dim clock, at the lowest backlight. A touch brings back the day view. */
+/** The headline with the problems, or with what can wait. One gives way to the other; the numbers in them just change. */
 @Composable
-internal fun NightGlance(clock: String, state: VerdictState, health: Map<LabDomain, DomainHealth>, modifier: Modifier, wake: () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Show the day view", role = Role.Button, onClick = wake),
-        contentAlignment = Alignment.Center) {
-        RingClock(clock, glanceHeadline(state), health, night = true, minOf(maxWidth, maxHeight, 460.dp) * .86f, modifier)
+private fun Verdicts(model: GlanceModel, room: Dp, pulse: Pulse, openProblem: (LabEvent) -> Unit, wide: Boolean, modifier: Modifier) {
+    var settled by remember { mutableStateOf(false) }
+    val listed = remember { mutableSetOf<String>() }
+    AnimatedContent(model, modifier, contentKey = { it.state.incidents.isEmpty() }, contentAlignment = if (wide) Alignment.CenterStart else Alignment.TopCenter, transitionSpec = {
+        if (targetState.state.incidents.isEmpty()) fadeIn(tween(500, 700)) togetherWith (fadeOut(tween(350)) + slideOutHorizontally(tween(350)) { it / 4 })
+        else fadeIn(tween(300, 550)) togetherWith fadeOut(tween(300))
+    }, label = "verdict") { shown ->
+        val problems = shown.state.incidents
+        val arriving = transition.currentState != EnterExitState.Visible
+        @Composable fun list(modifier: Modifier) = Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            problems.forEach { event ->
+                key(event.id) {
+                    val away = remember { Animatable(if (settled && event.id !in listed) 1f else 0f) }
+                    // The first problem lets the ring and the headline go first.
+                    LaunchedEffect(Unit) { if (away.value > 0f) away.animateTo(0f, tween(550, if (arriving) 800 else 550, FastOutSlowInEasing)) }
+                    Box(Modifier.graphicsLayer { alpha = 1 - away.value; translationX = away.value * 90.dp.toPx() }) {
+                        ProblemRow(event, shown.ages[event.id].orEmpty()) { openProblem(event) }
+                    }
+                }
+            }
+        }
+        if (wide) Column(Modifier.padding(start = if (problems.isEmpty()) 12.dp else 0.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
+            // Sized to the space so the verdict never runs under the settings button or off a narrow phone.
+            Headline(shown.state, if (problems.isEmpty()) minOf(60f, (room.value - 170) / 6.4f).sp else 44.sp, mark = problems.isEmpty()) { pulse.beat.value }
+            if (problems.isEmpty()) QuietLine(shown) else list(Modifier.weight(1f, fill = false))
+        } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
+            Headline(shown.state, 46.sp, mark = problems.isEmpty()) { pulse.beat.value }
+            if (problems.isEmpty()) Spacer(Modifier.weight(1f)) else list(Modifier.fillMaxWidth().weight(1f))
+            QuietLine(shown, TextAlign.Center)
+        }
     }
+    SideEffect { listed.clear(); listed.addAll(model.state.incidents.map { it.id }); settled = true }
 }
 
 internal fun currentHealth(now: java.time.Instant): Map<LabDomain, DomainHealth> {
@@ -276,21 +355,32 @@ internal fun currentHealth(now: java.time.Instant): Map<LabDomain, DomainHealth>
         active.filter { it.state == "Firing" && !isInformational(it.kind) }, active.filter { it.state == "Unknown" })
 }
 
-/** The always-on glance. The ring opens the cluster and a problem opens itself; there is nothing else to press but settings. */
+/** The time, updated as each minute starts. */
 @Composable
-internal fun GlanceScreen(wide: Boolean, awake: Boolean, wake: () -> Unit, openProblem: (LabEvent) -> Unit, openCluster: () -> Unit, openSettings: () -> Unit) {
+internal fun rememberMinute(): ZonedDateTime {
     var now by remember { mutableStateOf(ZonedDateTime.now()) }
     LaunchedEffect(Unit) { while (true) { now = ZonedDateTime.now(); delay(1000L * (60 - now.second).coerceIn(1, 60)) } }
+    return now
+}
+
+internal fun clockText(time: ZonedDateTime): String = time.format(DateTimeFormatter.ofPattern("HH:mm"))
+
+/** The always-on glance. The ring opens the cluster and a problem opens itself; there is nothing else to press but settings. */
+@Composable
+internal fun GlanceScreen(wide: Boolean, awake: Boolean, memory: GlanceMemory, ring: Modifier, wake: () -> Unit, openProblem: (LabEvent) -> Unit, openCluster: () -> Unit, openSettings: () -> Unit) {
+    val now = rememberMinute()
     val state = currentVerdict()
     val prefs = LocalContext.current.getSharedPreferences("home-v3", 0)
-    // A static picture burns into the panel, so it moves a little every minute.
-    val shift = ((now.minute % 5) - 2).dp
     val instant = now.toInstant()
-    val clock = now.format(DateTimeFormatter.ofPattern("HH:mm"))
-    val health = currentHealth(instant)
-    if (!awake && isNightNow(prefs, now.hour, state.verdict)) {
-        NightGlance(clock, state, health, Modifier.offset(x = shift, y = -shift), wake)
-        return
+    val byClock = isNightByClock(prefs, now.hour)
+    val dark = !awake && isNightNow(prefs, now.hour, state.verdict)
+    val night = remember { Animatable(if (dark) 1f else 0f) }
+    val lastByClock = remember { booleanArrayOf(byClock) }
+    LaunchedEffect(dark, byClock) {
+        val turned = lastByClock[0] != byClock
+        lastByClock[0] = byClock
+        val time = nightFadeMs(dark, turned, urgent = awake || state.verdict == Verdict.Critical)
+        night.animateTo(if (dark) 1f else 0f, tween(time.toInt(), easing = LinearEasing))
     }
     val stale = when {
         state.verdict != Verdict.Unknown -> ""
@@ -298,7 +388,8 @@ internal fun GlanceScreen(wide: Boolean, awake: Boolean, wake: () -> Unit, openP
         else -> observationAgeSeconds(LiveRepository.time, instant)?.let { "No data for ${formatObservationAge(it)}" } ?: "Can't reach the backend"
     }
     GlanceContent(
-        GlanceModel(clock, now.format(DateTimeFormatter.ofPattern("EEE d MMM")), state, health, state.incidents.associate { it.id to eventAge(it, instant) }, LiveRepository.later.map { it.title }, stale),
-        wide, shift, openProblem, openCluster, openSettings
+        GlanceModel(clockText(now), now.format(DateTimeFormatter.ofPattern("EEE d MMM")), state, currentHealth(instant), state.incidents.associate { it.id to eventAge(it, instant) },
+            LiveRepository.later.map { it.title }, stale, snoozed = LiveRepository.active.any { it.state == "Firing" && !isInformational(it.kind) && Snoozes.isSnoozed(it) }),
+        wide, ((now.minute % 5) - 2).dp, openProblem, openCluster, openSettings, GlanceMotion({ night.value }, dark, memory, ring, wake)
     )
 }

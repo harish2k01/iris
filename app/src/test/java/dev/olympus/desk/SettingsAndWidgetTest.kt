@@ -17,7 +17,7 @@ class SettingsAndWidgetTest {
 
     @Test fun anOldWidgetStopsVouchingForTheCluster() {
         val calm = WidgetState(Verdict.Calm, emptyList(), healthy, "CPU 18%", at)
-        assertEquals("All clear", calm.shownAt(at + WIDGET_FRESH_MS).headline)
+        assertEquals("Healthy", calm.shownAt(at + WIDGET_FRESH_MS).headline)
         val old = calm.shownAt(at + WIDGET_FRESH_MS + 1)
         assertEquals("Unknown", old.headline)
         assertTrue(old.health.values.all { it == DomainHealth.Unknown })

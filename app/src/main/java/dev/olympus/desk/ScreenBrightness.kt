@@ -5,6 +5,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.SystemClock
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -12,6 +13,7 @@ import kotlinx.coroutines.delay
 import java.time.LocalTime
 import kotlin.math.abs
 import kotlin.math.log10
+import kotlin.math.pow
 
 /** What the brightness rules look at. [lux] is null when the phone has no light sensor. */
 internal data class BrightnessInput(val lux: Float?, val verdict: Verdict, val night: Boolean, val glance: Boolean, val preference: Int = 0)
@@ -78,16 +80,37 @@ internal fun ScreenBrightness(prefs: SharedPreferences, glance: Boolean) {
     var applied by remember { mutableFloatStateOf(PHONE_BRIGHTNESS) }
     LaunchedEffect(wanted, glance) { applied = if (applied < 0) wanted else settledBrightness(applied, wanted) }
     val activity = androidx.activity.compose.LocalActivity.current
+    // The light follows the picture into the night and out of it; everything else is immediate.
+    val byClock = remember(revision, hour) { isNightByClock(prefs, hour) }
+    val fade = remember { object { var byClock = byClock; var until = 0L; var level = PHONE_BRIGHTNESS } }
+    if (fade.byClock != byClock) { fade.byClock = byClock; fade.until = SystemClock.elapsedRealtime() + NIGHT_FADE_MS }
+    val inUse by rememberUpdatedState(!glance || verdict == Verdict.Critical)
     LaunchedEffect(applied, activity) {
         val window = activity?.window ?: return@LaunchedEffect
-        window.attributes = window.attributes.apply { screenBrightness = applied }
+        fun set(level: Float) { fade.level = level; window.attributes = window.attributes.apply { screenBrightness = level } }
+        val from = fade.level
+        val time = when {
+            inUse || from <= 0 || applied <= 0 -> 0L
+            else -> maxOf(fade.until - SystemClock.elapsedRealtime(), if (applied == NIGHT_BRIGHTNESS) NIGHT_RETURN_MS else 0L)
+        }
+        val steps = (time / BRIGHTNESS_STEP_MS).toInt()
+        for (step in 1 until steps) { set(fadedBrightness(from, applied, step.toFloat() / steps)); delay(BRIGHTNESS_STEP_MS) }
+        set(applied)
     }
 }
 
+private const val BRIGHTNESS_STEP_MS = 100L
+
+/** Equal steps to the eye rather than to the panel. */
+internal fun fadedBrightness(from: Float, to: Float, part: Float): Float = from * (to / from).pow(part)
+
+/** Whether it is night by the clock alone. */
+internal fun isNightByClock(prefs: SharedPreferences, hour: Int): Boolean =
+    prefs.getBoolean("nightMode", true) && isNightHour(hour, prefs.getInt("nightStart", 23), prefs.getInt("nightEnd", 7))
+
 /** Whether the glance shows its night view: inside the night hours, unless a critical incident may wake it. */
 internal fun isNightNow(prefs: SharedPreferences, hour: Int, verdict: Verdict): Boolean =
-    prefs.getBoolean("nightMode", true) && isNightHour(hour, prefs.getInt("nightStart", 23), prefs.getInt("nightEnd", 7)) &&
-        !(verdict == Verdict.Critical && prefs.getBoolean("wakeOnCritical", true))
+    isNightByClock(prefs, hour) && !(verdict == Verdict.Critical && prefs.getBoolean("wakeOnCritical", true))
 
 /** Ambient light in lux from the phone's sensor, smoothed; null when the phone has none. Off while Iris is hidden. */
 @Composable

@@ -19,7 +19,7 @@ class GlanceTest {
     }
 
     @Test fun headlineCountsIncidents() {
-        assertEquals("All clear", glanceHeadline(VerdictState(Verdict.Calm, emptyList())))
+        assertEquals("Healthy", glanceHeadline(VerdictState(Verdict.Calm, emptyList())))
         assertEquals("Unknown", glanceHeadline(VerdictState(Verdict.Unknown, emptyList())))
         assertEquals("1 needs you", glanceHeadline(VerdictState(Verdict.Attention, listOf(firing("warning", "a")))))
         assertEquals("2 need you", glanceHeadline(VerdictState(Verdict.Critical, listOf(firing("critical", "a"), firing("warning", "b")))))
