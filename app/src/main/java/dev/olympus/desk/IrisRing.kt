@@ -176,11 +176,12 @@ private fun DrawScope.drawIrisRing(arcs: List<ArcLook>, night: Float, bold: Bool
     }
 }
 
-/** A soft halo round a healthy ring; three plain strokes, because a blur is expensive on an old phone. */
+/** A soft halo round a healthy ring: thin layers rather than a blur, which is expensive on an old phone. */
 private fun DrawScope.drawGlow(strength: Float) {
     if (strength <= .01f) return
     val side = size.minDimension
-    for (width in listOf(.105f, .078f, .055f)) drawCircle(Glance.ok, side * .465f, style = Stroke(side * width), alpha = .16f * strength)
+    // Each layer is too faint to show an edge of its own.
+    for (layer in 1..GLOW_LAYERS) drawCircle(Glance.ok, side * .465f, style = Stroke(side * (.03f + .08f * layer / GLOW_LAYERS)), alpha = .035f * strength)
 }
 
 /** One turn of light, for a problem that was fixed. */
@@ -194,6 +195,7 @@ private fun DrawScope.drawSweep(progress: Float) {
         style = Stroke(size.minDimension * .036f, cap = StrokeCap.Round))
 }
 
+private const val GLOW_LAYERS = 14
 private const val GAP_DEGREES = 5f
 
 /** The ring's shapes at row size: circle healthy, square warning, triangle critical, dashed ring unknown. */

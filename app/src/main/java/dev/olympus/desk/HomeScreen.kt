@@ -76,7 +76,7 @@ internal fun HomeApp(notificationId: String = "", notificationNonce: Long = 0) {
     }) {
         val wide = wideWindow()
         RingScreens(route) { shown, ring, arrival -> when {
-            shown.isEmpty() -> GlanceScreen(wide, awake, memory, ring, wake = ::touched,
+            shown.isEmpty() -> GlanceScreen(wide, awake, memory, ring, arrival, wake = ::touched,
                 openProblem = { selected = it; open("problem:${it.id}") }, openCluster = { open("cluster") }, openSettings = { open("settings") })
             shown.startsWith("problem:") -> ProblemScreen(shown.substringAfter(':'), selected, ::back) { open("node:$it") }
             shown.startsWith("node:") -> NodeScreen(shown.substringAfter(':'), ::back)
@@ -91,10 +91,10 @@ internal fun HomeApp(notificationId: String = "", notificationNonce: Long = 0) {
 @Composable
 internal fun ScreenFrame(
     title: String, wide: Boolean, back: () -> Unit, mark: @Composable () -> Unit = {}, note: String = "",
-    trailing: @Composable () -> Unit = {}, content: @Composable BoxScope.() -> Unit
+    trailing: @Composable () -> Unit = {}, header: Modifier = Modifier, content: @Composable BoxScope.() -> Unit
 ) {
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = if (wide) 28.dp else 16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = if (wide) 16.dp else 24.dp, bottom = 14.dp).heightIn(min = 48.dp),
+        Row(header.fillMaxWidth().padding(top = if (wide) 16.dp else 24.dp, bottom = 14.dp).heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(DeskColors.surface).semantics { contentDescription = "Back" }
                 .clickable(role = Role.Button, onClick = back), contentAlignment = Alignment.Center) { LabGlyph("Back", Glance.unknown, 20.dp, decorative = true) }

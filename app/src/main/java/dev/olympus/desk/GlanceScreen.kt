@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -256,7 +257,7 @@ private fun QuietLine(model: GlanceModel, align: TextAlign = TextAlign.Start) {
 internal class GlanceMemory { var verdict: Verdict? = null }
 
 /** How the glance is moving; the defaults are a still day. */
-internal class GlanceMotion(val night: () -> Float = { 0f }, val dark: Boolean = false, val memory: GlanceMemory = GlanceMemory(), val ring: Modifier = Modifier, val wake: () -> Unit = {})
+internal class GlanceMotion(val night: () -> Float = { 0f }, val dark: Boolean = false, val memory: GlanceMemory = GlanceMemory(), val ring: Modifier = Modifier, val arrival: () -> Float = { 1f }, val wake: () -> Unit = {})
 
 /**
  * The glance. Landscape puts the ring beside the verdict; portrait stacks them. At night only the ring
@@ -281,12 +282,15 @@ internal fun GlanceContent(model: GlanceModel, wide: Boolean, shift: Dp, openPro
         val cutout = WindowInsets.displayCutout
         val direction = LocalLayoutDirection.current
         // A static picture burns into the panel, so all of it moves a little every minute.
-        BoxWithConstraints(Modifier.fillMaxSize().drawBehind { drawRect(lerp(Glance.ground, Color.Black, night())) }.windowInsetsPadding(cutout).offset(x = shift, y = -shift)) {
+        BoxWithConstraints(Modifier.fillMaxSize().drawBehind { if (night() > 0f) drawRect(lerp(Glance.ground, Color.Black, night())) }.windowInsetsPadding(cutout).offset(x = shift, y = -shift)) {
             val screen = maxWidth
             val ring = if (wide) minOf(maxHeight * .86f, maxWidth * .4f, 460.dp) else minOf(maxWidth * .8f, maxHeight * .4f, 420.dp)
             val left = if (wide) 32.dp else (maxWidth - ring) / 2
             val top = if (wide) (maxHeight - ring) / 2 else 72.dp
-            val day = Modifier.graphicsLayer { alpha = (1 - night() * 1.6f).coerceIn(0f, 1f) }
+            val day = Modifier.graphicsLayer {
+                alpha = (1 - night() * 1.6f).coerceIn(0f, 1f) * (motion.arrival() * 2 - 1).coerceIn(0f, 1f)
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            }
             if (!asleep) {
                 if (wide) Verdicts(model, screen - ring, pulse, openProblem, wide = true, day.fillMaxSize().padding(start = 32.dp + ring + 36.dp, end = 28.dp, top = 22.dp, bottom = 22.dp))
                 else Verdicts(model, screen, pulse, openProblem, wide = false, day.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 72.dp + ring + 28.dp, bottom = 24.dp))
@@ -367,7 +371,7 @@ internal fun clockText(time: ZonedDateTime): String = time.format(DateTimeFormat
 
 /** The always-on glance. The ring opens the cluster and a problem opens itself; there is nothing else to press but settings. */
 @Composable
-internal fun GlanceScreen(wide: Boolean, awake: Boolean, memory: GlanceMemory, ring: Modifier, wake: () -> Unit, openProblem: (LabEvent) -> Unit, openCluster: () -> Unit, openSettings: () -> Unit) {
+internal fun GlanceScreen(wide: Boolean, awake: Boolean, memory: GlanceMemory, ring: Modifier, arrival: () -> Float, wake: () -> Unit, openProblem: (LabEvent) -> Unit, openCluster: () -> Unit, openSettings: () -> Unit) {
     val now = rememberMinute()
     val state = currentVerdict()
     val prefs = LocalContext.current.getSharedPreferences("home-v3", 0)
@@ -390,6 +394,6 @@ internal fun GlanceScreen(wide: Boolean, awake: Boolean, memory: GlanceMemory, r
     GlanceContent(
         GlanceModel(clockText(now), now.format(DateTimeFormatter.ofPattern("EEE d MMM")), state, currentHealth(instant), state.incidents.associate { it.id to eventAge(it, instant) },
             LiveRepository.later.map { it.title }, stale, snoozed = LiveRepository.active.any { it.state == "Firing" && !isInformational(it.kind) && Snoozes.isSnoozed(it) }),
-        wide, ((now.minute % 5) - 2).dp, openProblem, openCluster, openSettings, GlanceMotion({ night.value }, dark, memory, ring, wake)
+        wide, ((now.minute % 5) - 2).dp, openProblem, openCluster, openSettings, GlanceMotion({ night.value }, dark, memory, ring, arrival, wake)
     )
 }

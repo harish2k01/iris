@@ -85,7 +85,7 @@ internal fun ClusterScreen(back: () -> Unit, ring: Modifier, arrival: () -> Floa
 @Composable
 internal fun ClusterContent(model: ClusterModel, wide: Boolean, back: () -> Unit, openNode: (String) -> Unit, arrival: () -> Float = { 1f }, mark: @Composable () -> Unit = {}) {
     @Composable fun totals(modifier: Modifier = Modifier) = Row(modifier, horizontalArrangement = Arrangement.spacedBy(24.dp)) { Total("CPU", model.cpu); Total("Memory", model.memory) }
-    ScreenFrame("Cluster", wide, back, mark = mark, note = if (model.live) "" else "Last known", trailing = { if (wide) totals(Modifier.rise(0, arrival)) }) {
+    ScreenFrame("Cluster", wide, back, mark = mark, note = if (model.live) "" else "Last known", trailing = { if (wide) totals() }, header = Modifier.rise(0, arrival, 0.dp)) {
         if (wide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) { NodeTable(model, arrival, openNode) }
             Column(Modifier.width(280.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 16.dp).rise(2, arrival)) { ServiceList(model) }
