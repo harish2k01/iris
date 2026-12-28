@@ -72,21 +72,25 @@ internal data class ClusterModel(
     val nodes: List<NodeMetric>, val incidents: List<LabEvent>, val live: Boolean, val monitors: List<MonitorState>, val cpu: Float?, val memory: Float?
 )
 
+/** [ring] marks the small ring the glance's ring turns into; [arrival] is how far the screen has come in. */
 @Composable
-internal fun ClusterScreen(back: () -> Unit, openNode: (String) -> Unit) = ClusterContent(
-    ClusterModel(LiveRepository.nodes, currentVerdict().incidents, LiveRepository.state.startsWith("Live"), LiveRepository.monitors, LiveRepository.cpuPercent, LiveRepository.memoryPercent),
-    wideWindow(), back, openNode
-)
+internal fun ClusterScreen(back: () -> Unit, ring: Modifier, arrival: () -> Float, openNode: (String) -> Unit) {
+    val now = rememberMinute()
+    ClusterContent(
+        ClusterModel(LiveRepository.nodes, currentVerdict().incidents, LiveRepository.state.startsWith("Live"), LiveRepository.monitors, LiveRepository.cpuPercent, LiveRepository.memoryPercent),
+        wideWindow(), back, openNode, arrival
+    ) { MiniRing(clockText(now), currentHealth(now.toInstant()), ring) }
+}
 
 @Composable
-internal fun ClusterContent(model: ClusterModel, wide: Boolean, back: () -> Unit, openNode: (String) -> Unit) {
-    @Composable fun totals() = Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) { Total("CPU", model.cpu); Total("Memory", model.memory) }
-    ScreenFrame("Cluster", wide, back, note = if (model.live) "" else "Last known", trailing = { if (wide) totals() }) {
+internal fun ClusterContent(model: ClusterModel, wide: Boolean, back: () -> Unit, openNode: (String) -> Unit, arrival: () -> Float = { 1f }, mark: @Composable () -> Unit = {}) {
+    @Composable fun totals(modifier: Modifier = Modifier) = Row(modifier, horizontalArrangement = Arrangement.spacedBy(24.dp)) { Total("CPU", model.cpu); Total("Memory", model.memory) }
+    ScreenFrame("Cluster", wide, back, mark = mark, note = if (model.live) "" else "Last known", trailing = { if (wide) totals(Modifier.rise(0, arrival)) }) {
         if (wide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) { NodeTable(model, openNode) }
-            Column(Modifier.width(280.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) { ServiceList(model) }
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) { NodeTable(model, arrival, openNode) }
+            Column(Modifier.width(280.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 16.dp).rise(2, arrival)) { ServiceList(model) }
         } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            totals(); NodeTable(model, openNode); ServiceList(model)
+            totals(Modifier.rise(0, arrival)); NodeTable(model, arrival, openNode); Column(Modifier.rise(4, arrival)) { ServiceList(model) }
         }
     }
 }
@@ -98,23 +102,23 @@ private fun Total(label: String, value: Float?) = Text(buildAnnotatedString {
 }, color = DeskColors.muted, fontSize = 15.sp, maxLines = 1)
 
 @Composable
-private fun ClusterCard(content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(DeskColors.surface).padding(vertical = 4.dp), content = content)
+private fun ClusterCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(DeskColors.surface).padding(vertical = 4.dp), content = content)
 
 @Composable
-private fun NodeTable(model: ClusterModel, open: (String) -> Unit) = ClusterCard {
+private fun NodeTable(model: ClusterModel, arrival: () -> Float, open: (String) -> Unit) = ClusterCard(Modifier.rise(0, arrival)) {
     @Composable fun RowScope.heading(text: String, weight: Float, end: Boolean = false) =
         Text(text, Modifier.weight(weight), color = DeskColors.muted, fontSize = 14.sp, maxLines = 1, textAlign = if (end) TextAlign.End else TextAlign.Start)
     Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 18.dp).clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         heading("Node", 1.25f); heading("CPU", 1f); heading("Memory", 1f); heading("Pods", .45f, end = true)
     }
     if (model.nodes.isEmpty()) Text("No node readings yet", Modifier.padding(18.dp), color = DeskColors.muted, fontSize = 16.sp)
-    model.nodes.forEach { node ->
+    model.nodes.forEachIndexed { index, node ->
         HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = Glance.line)
         val health = nodeHealth(node, model.incidents, model.live)
         val cpu = node.cpuPercent.takeIf { node.available }
         val memory = nodeMemory(node)
-        Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open node") { open(node.name) }
+        Row(Modifier.fillMaxWidth().rise(index + 1, arrival).clickable(role = Role.Button, onClickLabel = "Open node") { open(node.name) }
             .semantics(mergeDescendants = true) { contentDescription = "${node.name}, ${health.name.lowercase()}, CPU ${percentage(cpu)}, memory ${percentage(memory)}, ${node.pods ?: "unknown"} pods" }
             .heightIn(min = 60.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.weight(1.25f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

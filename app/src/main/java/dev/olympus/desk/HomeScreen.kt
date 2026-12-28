@@ -43,8 +43,10 @@ internal fun HomeApp(notificationId: String = "", notificationNonce: Long = 0) {
     var lastTouch by remember { mutableLongStateOf(0L) }
     var touching by remember { mutableStateOf(false) }
     var awake by remember { mutableStateOf(false) }
+    val memory = remember { GlanceMemory() }
     val route = routes.lastOrNull().orEmpty()
-    fun open(next: String) { routes = routes + next }
+    // A screen that is still leaving can be tapped once more.
+    fun open(next: String) { if (route != next) routes = routes + next }
     fun touched() { lastTouch = android.os.SystemClock.elapsedRealtime() }
     fun back() { routes = routes.dropLast(1); touched() }
 
@@ -73,14 +75,14 @@ internal fun HomeApp(notificationId: String = "", notificationNonce: Long = 0) {
         }
     }) {
         val wide = wideWindow()
-        when {
-            route.isEmpty() -> GlanceScreen(wide, awake, wake = ::touched,
+        RingScreens(route) { shown, ring, arrival -> when {
+            shown.isEmpty() -> GlanceScreen(wide, awake, memory, ring, wake = ::touched,
                 openProblem = { selected = it; open("problem:${it.id}") }, openCluster = { open("cluster") }, openSettings = { open("settings") })
-            route.startsWith("problem:") -> ProblemScreen(route.substringAfter(':'), selected, ::back) { open("node:$it") }
-            route.startsWith("node:") -> NodeScreen(route.substringAfter(':'), ::back)
-            route == "cluster" -> ClusterScreen(::back) { open("node:$it") }
-            else -> SettingsScreen(prefs, route.substringAfter('/', ""), ::back) { open("settings/$it") }
-        }
+            shown.startsWith("problem:") -> ProblemScreen(shown.substringAfter(':'), selected, ::back) { open("node:$it") }
+            shown.startsWith("node:") -> NodeScreen(shown.substringAfter(':'), ::back)
+            shown == "cluster" -> ClusterScreen(::back, ring, arrival) { open("node:$it") }
+            else -> SettingsScreen(prefs, shown.substringAfter('/', ""), ::back) { open("settings/$it") }
+        } }
     }
     if (connecting) ConnectScreen { connecting = false }
 }

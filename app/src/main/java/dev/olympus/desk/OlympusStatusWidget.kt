@@ -12,12 +12,9 @@ import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Density
@@ -32,7 +29,7 @@ internal data class WidgetState(val verdict: Verdict, val incidents: List<String
         else copy(verdict = Verdict.Unknown, incidents = emptyList(), health = LabDomain.entries.associateWith { DomainHealth.Unknown }, figures = "")
 
     val headline: String get() = when {
-        verdict == Verdict.Calm -> "All clear"
+        verdict == Verdict.Calm -> "Healthy"
         verdict == Verdict.Unknown -> "Unknown"
         incidents.size == 1 -> "1 needs you"
         else -> "${incidents.size} need you"
@@ -130,13 +127,13 @@ internal fun widgetViews(context: Context, state: WidgetState, shape: WidgetShap
     return views
 }
 
-/** The glance's ring, with a tick, a count or a question mark where the clock would be. */
+/** The glance's ring, with a heart, a count or a question mark where the clock would be. */
 internal fun widgetRing(state: WidgetState, side: Int): Bitmap {
     val image = ImageBitmap(side, side)
     CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(side.toFloat(), side.toFloat())) {
-        drawIrisRing(state.health, night = false, bold = true)
+        drawIrisRing(state.health, bold = true)
         val s = size.minDimension
-        if (state.verdict == Verdict.Calm) drawPath(Path().apply { moveTo(s * .34f, s * .52f); lineTo(s * .45f, s * .63f); lineTo(s * .67f, s * .39f) }, Glance.ok, style = Stroke(s * .075f, cap = StrokeCap.Round))
+        if (state.verdict == Verdict.Calm) drawPath(heartPath(s * .42f, s * .29f, s * .3f), Glance.ok)
         else drawContext.canvas.nativeCanvas.drawText(if (state.verdict == Verdict.Unknown) "?" else state.incidents.size.coerceAtMost(99).toString(), center.x, center.y + s * .125f,
             android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = glanceAccent(state.verdict).toArgb(); textSize = s * .36f; textAlign = android.graphics.Paint.Align.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD })
     }

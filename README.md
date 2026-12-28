@@ -1,6 +1,6 @@
 # Iris
 
-Iris (formerly Olympus) is a small always-on Android display for a Kubernetes homelab, built with Kotlin and Jetpack Compose. A phone propped beside the server shows a clock and one verdict, readable from across the room: All clear, N need you, or Unknown. The clock sits inside the Iris ring: six arcs, clockwise from the top, for nodes, apps, workloads, services, storage and certificates. A healthy arc is thin, a problem arc is thick with a triangle (critical) or square (warning), and an unconfirmed arc is dashed.
+Iris (formerly Olympus) is a small always-on Android display for a Kubernetes homelab, built with Kotlin and Jetpack Compose. A phone propped beside the server shows a clock and one verdict, readable from across the room: Healthy, N need you, or Unknown. The clock sits inside the Iris ring: six arcs, clockwise from the top, for nodes, apps, workloads, services, storage and certificates. A healthy arc is thin, a problem arc is thick with a triangle (critical) or square (warning), and an unconfirmed arc is dashed.
 
 Tap a problem to see what changed before it and what to do, or tap the ring for CPU, memory and services. How it behaves: [docs/product.md](docs/product.md). Plan: [docs/revamp-v2-plan.md](docs/revamp-v2-plan.md). Design (page v3): https://claude.ai/artifact/CCCRNeenwimTcfMFzc8ZVs
 

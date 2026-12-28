@@ -8,13 +8,26 @@ There is no menu. The ring opens Cluster, a problem opens itself, and one small 
 
 ## Glance
 
-- Clock, date and one verdict: **All clear**, **N need you** or **Unknown**, each with its own shape so state never relies on colour alone.
+- Clock, date and one verdict: **Healthy**, **N need you** or **Unknown**, each with its own shape so state never relies on colour alone.
 - The Iris ring round the clock has one arc each for nodes, apps, workloads, services, storage and certificates.
 - When clear, one line says what can wait. Otherwise the problems are listed, worst first.
 - When data is old or a source is missing, the glance turns grey and says why. A missing source never reads as healthy.
 - An application that Argo CD and Prometheus both report counts once. A deploy gets five minutes before it counts.
 - Night view (23:00 to 07:00 by default): black, a dim ring and clock at the lowest brightness. A touch brings back the day view for a minute; a critical problem ends the night.
 - The picture shifts slightly every minute against burn-in.
+
+### Movement
+
+Movement always means something. It plays once and then holds still, so a real change stands out.
+
+- The digits that changed roll up each minute.
+- While all is well the ring glows softly and the heart beats once, about every ten seconds. A still ring means Iris isn't sure.
+- A problem swells its part of the ring, dims the rest, and then its card slides in.
+- A fixed problem gets one sweep of light round the ring. A snoozed one doesn't.
+- At the night hours the picture and the brightness change over a minute. A touch or a critical problem is immediate.
+- The ring shrinks into the corner to open Cluster, and grows back.
+
+Nothing moves at night, and Android's "Remove animations" setting turns all of it off.
 
 ## Problem
 
@@ -34,7 +47,7 @@ Backend, background alerts, night hours, waking for critical problems, and brigh
 
 ## Widgets
 
-The ring with a tick, a count or a question mark. A widget says Unknown once its figures are more than 45 minutes old.
+The ring with a heart, a count or a question mark. A widget says Unknown once its figures are more than 45 minutes old.
 
 ## Boundaries
 
