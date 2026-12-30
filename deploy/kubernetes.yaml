@@ -137,6 +137,10 @@ kind: PersistentVolumeClaim
 metadata:
   name: olympus-history
   namespace: olympus
+  labels:
+    # Longhorn backs this volume up to the NAS.
+    recurring-job.longhorn.io/source: enabled
+    recurring-job-group.longhorn.io/backup: enabled
 spec:
   accessModes: [ReadWriteOnce]
   storageClassName: longhorn
