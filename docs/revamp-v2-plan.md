@@ -102,7 +102,7 @@ is thin; a problem arc is thick, coloured, and carries its shape glyph. An unkno
 | 8c | Small Iris: Glance, Problem, Cluster and Settings, no side rail. Cluster opens from the ring and holds nodes (CPU, memory, pods) and services; a node opens its charts. Storage and Changes keep feeding the ring but lose their screens; logs become links. Needs per-node CPU and memory history (1, 6 and 24 h) from the backend | Merged (#28) |
 | 8d | Movement on the glance: rolling digits, a breathing ring with a heart, problems arriving and clearing, a slow change to night, and the ring opening Cluster | Merged (#32) |
 | 8f | Keep the phone's Wi-Fi awake while Iris is on screen, against the connection stalls of 29 and 31 December | Merged (#36) |
-| 8g | Backend renamed from olympus to iris in Kubernetes: namespace, workload, secrets, history volume, image and address | Merged (#37), switch-over in progress |
+| 8g | Backend renamed from olympus to iris in Kubernetes: namespace, workload, secrets, history volume, image and address; the chart now lives in homelab-ops | Done (#37) |
 | 9 | 72 h soak on the Redmi Note 7, signed release | Not started (signing key still needed) |
 
 ## Brightness rules
