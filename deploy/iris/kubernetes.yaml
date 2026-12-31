@@ -101,7 +101,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: api
-          image: ghcr.io/harish2k01/olympus-backend:629bd1306687d3fc795816e0c2807d056c84fc3a
+          image: ghcr.io/harish2k01/iris-backend:4ffb8ea01bc14279301ae3cf764d87d534ac625b
           ports: [{name: http, containerPort: 8080}, {name: rack, containerPort: 8081}]
           envFrom:
             - secretRef: {name: iris-auth}
