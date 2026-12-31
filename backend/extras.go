@@ -231,7 +231,7 @@ func (s *server) syncAction(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	body, _ := json.Marshal(map[string]any{"operation": map[string]any{"initiatedBy": map[string]string{"username": "olympus"}, "sync": map[string]any{}}})
+	body, _ := json.Marshal(map[string]any{"operation": map[string]any{"initiatedBy": map[string]string{"username": "iris"}, "sync": map[string]any{}}})
 	address := fmt.Sprintf("%s/apis/argoproj.io/v1alpha1/namespaces/%s/applications/%s", s.kubeURL, url.PathEscape(env("ARGOCD_NAMESPACE", "argocd")), url.PathEscape(req.Name))
 	if err := s.kubeWrite(ctx, http.MethodPatch, address, "application/merge-patch+json", body); err != nil {
 		slog.Error("action_failed", "action", "sync", "name", req.Name, "failure", err.Error())

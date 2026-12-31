@@ -1,17 +1,17 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: olympus
+  name: iris
   namespace: argocd
 spec:
   project: default
   source:
     repoURL: https://github.com/harish2k01/iris
     targetRevision: main
-    path: deploy
+    path: deploy/iris
   destination:
     server: https://kubernetes.default.svc
-    namespace: olympus
+    namespace: iris
   syncPolicy:
     automated:
       prune: true

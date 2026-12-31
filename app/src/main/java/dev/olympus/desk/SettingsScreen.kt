@@ -56,7 +56,7 @@ internal fun ConnectLayout(wide: Boolean, form: @Composable () -> Unit) {
    Text("Iris", color = DeskColors.text, fontSize = 34.sp, fontWeight = FontWeight.Bold)
   }
   Text("Connect to your cluster's backend. You only do this once.", color = DeskColors.text, fontSize = 17.sp, lineHeight = 24.sp)
-  Text("The token is API_TOKEN in the olympus-auth secret. It is stored encrypted on this phone.", color = DeskColors.muted, fontSize = 13.sp, lineHeight = 19.sp)
+  Text("The token is API_TOKEN in the iris-auth secret. It is stored encrypted on this phone.", color = DeskColors.muted, fontSize = 13.sp, lineHeight = 19.sp)
  }
  val scroll = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
  if (wide) Row(scroll.padding(horizontal = 40.dp, vertical = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(44.dp)) {
@@ -74,7 +74,7 @@ private fun ConnectForm(pair: Pair<String, String>?, done: () -> Unit) {
  var token by remember { mutableStateOf("") }
  var error by remember { mutableStateOf("") }
  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-  OutlinedTextField(value = url, onValueChange = { url = it; error = "" }, label = { Text("Backend address") }, placeholder = { Text("https://olympus.example.com") }, singleLine = true,
+  OutlinedTextField(value = url, onValueChange = { url = it; error = "" }, label = { Text("Backend address") }, placeholder = { Text("https://iris.example.com") }, singleLine = true,
    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
   OutlinedTextField(value = token, onValueChange = { token = it; error = "" }, label = { Text("Token") },
    supportingText = if (pair != null && ConnectionCheck.normalize(url) == pair.first) ({ Text("Leave blank to keep the current token") }) else null,
@@ -84,7 +84,7 @@ private fun ConnectForm(pair: Pair<String, String>?, done: () -> Unit) {
    val address = ConnectionCheck.normalize(url)
    val secret = token.trim().ifBlank { if (pair != null && address == pair.first) pair.second else "" }
    when {
-    address == null -> error = "Enter the HTTPS address of the backend, like https://olympus.example.com"
+    address == null -> error = "Enter the HTTPS address of the backend, like https://iris.example.com"
     secret.length < 32 -> error = "Enter the token. It is at least 32 characters."
     else -> {
      checking = true

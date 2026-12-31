@@ -211,7 +211,7 @@ func (s *server) githubJSON(ctx context.Context, address, token string, dst any)
 		return err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "olympus-backend")
+	req.Header.Set("User-Agent", "iris-backend")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}

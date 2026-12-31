@@ -4,7 +4,7 @@ Iris (formerly Olympus) is a small always-on Android display for a Kubernetes ho
 
 Tap a problem to see what changed before it and what to do, or tap the ring for CPU, memory and services. How it behaves: [docs/product.md](docs/product.md). Plan: [docs/revamp-v2-plan.md](docs/revamp-v2-plan.md). Design (page v3): https://claude.ai/artifact/CCCRNeenwimTcfMFzc8ZVs
 
-The cluster it watches is called olympus; the Kubernetes names (namespace `olympus`, `olympus-backend`, PVC `olympus-history`) keep that name.
+The cluster it watches is called olympus. In Kubernetes the backend is `iris-backend`, in the namespace `iris`. The Android package keeps its original ID, `dev.olympus.desk`, because changing it would install Iris as a second app.
 
 ## Current status
 
@@ -29,7 +29,7 @@ Run `gradlew.bat assembleRelease testDebugUnitTest lintRelease` on Windows. The 
 
 ## Deployment and pairing
 
-`deploy/kubernetes.yaml` defines the service and read-only cluster permissions. Adapt the ingress hostname and gateway to your environment. Create the `olympus-auth` Secret in the `olympus` namespace with independently generated `API_TOKEN` and `HOOK_TOKEN` values of at least 32 characters before deploying. Never commit this Secret. `gitops/application.yaml` provides an Argo CD Application example.
+`deploy/iris/kubernetes.yaml` defines the service and read-only cluster permissions. Adapt the ingress hostname and gateway to your environment. Create the `iris-auth` Secret in the `iris` namespace with independently generated `API_TOKEN` and `HOOK_TOKEN` values of at least 32 characters before deploying. Never commit this Secret. `gitops/application.yaml` provides an Argo CD Application example.
 
 The API exposes authenticated `GET /v1/snapshot`, `GET /v1/events`, `GET /v1/events/history?offset=0`, `GET /v1/stream`, `GET /v1/nodes/{name}`, and `GET /v1/apps/{name}`, `GET /v1/metrics/history`, `GET /v1/events/sources`, `GET /v1/events/item?id=...`, `GET /v1/self`, `GET /v1/storage`, `GET /v1/changes?since=&until=`, `GET /v1/workload`, and `GET /v1/workload/logs`. Webhooks use `POST /hooks/{source}` with the hook token as a Bearer token or Basic authentication password. Publish the mobile API through HTTPS and keep webhook routes within a trusted network. A proxy must allow long-lived streaming responses without buffering.
 
@@ -37,7 +37,7 @@ The development build also accepts `backendUrl` and `pairToken` intent extras, w
 
 ### Rack feed
 
-With `RACK_ADDR` set (for example `:8081`), a second port serves `GET /rack` and nothing else. It needs no token because it holds only what the public portfolio shows: machine name, role, up or down, cores, memory size, CPU and memory rounded to 5%, uptime in days and pod count. It never contains addresses, application names, alerts, versions or logs; `backend/rack.go` copies each field by hand. Reach it only through the in-cluster `olympus-rack` Service.
+With `RACK_ADDR` set (for example `:8081`), a second port serves `GET /rack` and nothing else. It needs no token because it holds only what the public portfolio shows: machine name, role, up or down, cores, memory size, CPU and memory rounded to 5%, uptime in days and pod count. It never contains addresses, application names, alerts, versions or logs; `backend/rack.go` copies each field by hand. Reach it only through the in-cluster `iris-rack` Service.
 
 - Kubernetes nodes appear and disappear by themselves. Describe a node's hardware with `kubectl annotate node <name> rack.harish2k01.xyz/model="..."`.
 - A node that is a Proxmox guest is placed inside its host when the guest's name contains the node's name.
@@ -50,16 +50,16 @@ The backend writes structured JSON logs to stdout. `LOG_LEVEL` accepts `DEBUG`, 
 Request headers, query strings, request bodies, credentials, and webhook message text are excluded from logs. `X-Request-ID` is returned to clients. Health checks are omitted from access logs.
 
 ```sh
-kubectl logs -n olympus deployment/olympus-backend --since=10m
-kubectl logs -n olympus deployment/olympus-backend --previous
-kubectl get pods,pvc -n olympus
+kubectl logs -n iris deployment/iris-backend --since=10m
+kubectl logs -n iris deployment/iris-backend --previous
+kubectl get pods,pvc -n iris
 ```
 
 Backend checks: run `go test ./...` and `go vet ./...` from `backend/`. Tests cover authentication, stream delivery, log redaction, persistent-history recovery, resource ownership, and resource-quantity allocation calculations.
 
 ### Service widget integrations
 
-The optional `olympus-integrations` Secret supplies `INTEGRATIONS_JSON`, an array of objects with `name`, `kind`, `url`, and `token`. Supported kinds are `sonarr`, `radarr`, and `prowlarr`. Use internal service addresses and upstream API keys; never commit the Secret. The backend reads queue, wanted, series/movie, indexer, and health counters through read-only upstream requests on a shared 30-second cache. The phone receives selected counters and availability state; it never receives API keys. Missing counters remain unavailable rather than becoming zero.
+The optional `iris-integrations` Secret supplies `INTEGRATIONS_JSON`, an array of objects with `name`, `kind`, `url`, and `token`. Supported kinds are `sonarr`, `radarr`, and `prowlarr`. Use internal service addresses and upstream API keys; never commit the Secret. The backend reads queue, wanted, series/movie, indexer, and health counters through read-only upstream requests on a shared 30-second cache. The phone receives selected counters and availability state; it never receives API keys. Missing counters remain unavailable rather than becoming zero.
 
 ### Activity and incident meaning
 
@@ -83,10 +83,10 @@ Background live alerts are opt-in in Settings. An ongoing notification provides 
 
 ### Connecting the app
 
-On first start, Iris asks for the backend address and a token. Use the `API_TOKEN` from the `olympus-auth` Secret:
+On first start, Iris asks for the backend address and a token. Use the `API_TOKEN` from the `iris-auth` Secret:
 
 ```sh
-kubectl -n olympus get secret olympus-auth -o jsonpath="{.data.API_TOKEN}" | base64 -d
+kubectl -n iris get secret iris-auth -o jsonpath="{.data.API_TOKEN}" | base64 -d
 ```
 
 Iris checks both with one request to `/v1/snapshot` before saving, and says whether the address could not be reached or the token was rejected. The token is stored encrypted with an Android Keystore key. Change it later under Settings → Change backend. Phones connected earlier with a QR device credential keep working; the backend still accepts those.
