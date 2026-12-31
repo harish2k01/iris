@@ -18,8 +18,8 @@ Alternatives considered: *Argus* (the hundred-eyed watchman; too close to Argo C
 What changes with the name:
 - Launcher label, icon, in-app strings, widget names, notification channels, README and docs.
 - `applicationId` stays `dev.olympus.desk`. Changing it would install a second app and force re-pairing; nobody sees it.
-- Backend Kubernetes names (namespace `olympus`, `olympus-backend`, PVC `olympus-history`) stay. Renaming the namespace means migrating the PVC, which isn't worth it. Container image and Helm/Argo app can take the new name later.
-- The GitHub repo is renamed `olympus` → `iris` (GitHub redirects the old URL). homelab-ops `argocd-apps/olympus.yaml` follows it in harish2k01/homelab-ops#485. The Go module path is `github.com/harish2k01/iris/backend`.
+- The backend runs in Kubernetes as `iris`: namespace `iris`, `iris-backend`, PVC `iris-history`. Its Helm chart is `charts/iris` in homelab-ops.
+- The GitHub repo is renamed `olympus` → `iris` (GitHub redirects the old URL). homelab-ops deploys the backend from `argocd-apps/iris.yaml`. The Go module path is `github.com/harish2k01/iris/backend`.
 
 ## 1. Fix the write churn first (blocks everything else)
 
@@ -121,7 +121,7 @@ Settings offers Dimmer, Normal and Brighter, or leaving it to the phone.
 
 ## Decisions
 
-- Name: Iris. The GitHub repo is renamed; the container image (`olympus-backend`) and Kubernetes names stay.
+- Name: Iris. The GitHub repo is renamed; the container image is `iris-backend` and the Kubernetes names are `iris`.
 - Connecting stays simple: type the backend address and the `API_TOKEN` once. No QR codes or pairing exchange.
 
 - Changes links each sync to its Git commit instead of listing merged Renovate PRs, so it needs no GitHub token.
