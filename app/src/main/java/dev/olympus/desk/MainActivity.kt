@@ -40,6 +40,7 @@ class MainActivity:ComponentActivity(){
         }
         notificationTarget=intent.getStringExtra("eventId").orEmpty()
         pairFromDebugIntent(intent)
+        lifecycle.addObserver(WifiAwake(this))
         Snoozes.init(this)
         if(getSharedPreferences("home-v3",0).getBoolean("backgroundAlerts",false))startForegroundService(Intent(this,AlertWatchService::class.java))
         lifecycleScope.launch {
