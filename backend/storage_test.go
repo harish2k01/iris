@@ -118,3 +118,10 @@ func TestStorageEndpoint(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 }
+
+func TestForecastSkipsResizedVolumes(t *testing.T) {
+	want := "unless on(namespace,persistentvolumeclaim) (max by(namespace,persistentvolumeclaim) (max_over_time(kubelet_volume_stats_capacity_bytes[7d])) > min by(namespace,persistentvolumeclaim) (min_over_time(kubelet_volume_stats_capacity_bytes[7d])))"
+	if !strings.HasSuffix(fillsSoonQuery, want) {
+		t.Fatal("a shrunk volume would be reported as filling up", fillsSoonQuery)
+	}
+}

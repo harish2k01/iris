@@ -2,7 +2,7 @@
 
 Design canvas, page **v2 · Iris**: https://claude.ai/artifact/CCCRNeenwimTcfMFzc8ZVs (v1 stays on its own page for comparison).
 
-v1 delivered the glance → walk up → act flow (see [revamp-plan.md](revamp-plan.md)). v2 does four things:
+v1 delivered the glance → walk up → act flow. v2 does four things:
 fixes the history write churn properly, renames the app, gives it its own visual identity, and adds
 the two screens that would have caught the write bug: **Storage** and **Changes**.
 
@@ -79,7 +79,7 @@ is thin; a problem arc is thick, coloured, and carries its shape glyph. An unkno
 ## 4. Backend additions
 
 1. `storage` collector: Longhorn volumes (size, actual size, robustness, replicas), 7-day growth from Prometheus, write throughput (`longhorn_volume_write_throughput`, or node disk write bytes per PVC), backup state.
-2. Chores: *Heavy writes* when a volume writes more than 20 GB a day, or more than 20× its size once past 5 GB a day; *fills within 30 days* from a 7-day trend.
+2. Chores: *Heavy writes* when a volume writes more than 20 GB a day, or more than 20× its size once past 5 GB a day; *fills within 30 days* from a 7-day trend, once the volume has kept one size for that week.
 3. `changes` feed: Argo CD `status.history` (chart versions, commits), Deployment rollouts with their image changes (from ReplicaSets), and each container's latest restart. Read live, nothing stored. `GET /v1/changes?since=&until=`.
 4. Incident ↔ changes: an incident's detail lists changes to the same app or node in the 2 h before it fired.
 5. `GET /v1/self`: version, uptime, history records and bytes, writes today, last save.
@@ -103,6 +103,7 @@ is thin; a problem arc is thick, coloured, and carries its shape glyph. An unkno
 | 8d | Movement on the glance: rolling digits, a breathing ring with a heart, problems arriving and clearing, a slow change to night, and the ring opening Cluster | Merged (#32) |
 | 8f | Keep the phone's Wi-Fi awake while Iris is on screen, against the connection stalls of 29 and 31 December | Merged (#36) |
 | 8g | Backend renamed from olympus to iris in Kubernetes: namespace, workload, secrets, history volume, image and address; the chart now lives in homelab-ops | Done (#37) |
+| 8h | Volumes resized this week no longer count as filling up. The keyboard no longer covers Connect, and Iris no longer restarts when the phone turns dark | Done |
 | 9 | 72 h soak on the Redmi Note 7, signed release | Not started (signing key still needed) |
 
 ## Brightness rules

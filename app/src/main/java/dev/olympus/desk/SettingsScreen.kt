@@ -29,7 +29,9 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,34 +75,37 @@ private fun ConnectForm(pair: Pair<String, String>?, done: () -> Unit) {
  var url by rememberSaveable { mutableStateOf(pair?.first.orEmpty()) }
  var token by remember { mutableStateOf("") }
  var error by remember { mutableStateOf("") }
+ fun connect() {
+  if (checking) return
+  val address = ConnectionCheck.normalize(url)
+  val secret = token.trim().ifBlank { if (pair != null && address == pair.first) pair.second else "" }
+  when {
+   address == null -> error = "Enter the HTTPS address of the backend, like https://iris.example.com"
+   secret.length < 32 -> error = "Enter the token. It is at least 32 characters."
+   else -> {
+    checking = true
+    scope.launch {
+     val result = withContext(Dispatchers.IO) { ConnectionCheck.run(address, secret) }
+     checking = false
+     when (result) {
+      is ConnectionCheck.Reached -> { Pairing.save(context, address, secret); done(); (context as? Activity)?.recreate() }
+      ConnectionCheck.Rejected -> error = "The backend rejected this token."
+      ConnectionCheck.Unreachable -> error = "Couldn't reach the backend at this address."
+      ConnectionCheck.BadAddress -> error = "Enter the HTTPS address of the backend."
+     }
+    }
+   }
+  }
+ }
  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
   OutlinedTextField(value = url, onValueChange = { url = it; error = "" }, label = { Text("Backend address") }, placeholder = { Text("https://iris.example.com") }, singleLine = true,
    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
   OutlinedTextField(value = token, onValueChange = { token = it; error = "" }, label = { Text("Token") },
    supportingText = if (pair != null && ConnectionCheck.normalize(url) == pair.first) ({ Text("Leave blank to keep the current token") }) else null,
-   visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
+   visualTransformation = PasswordVisualTransformation(), singleLine = true,
+   keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { connect() }), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
   if (error.isNotEmpty()) Text(error, color = Glance.warnText, fontSize = 14.sp)
-  DeskAction(if (checking) "Connecting…" else "Connect", primary = true, enabled = !checking, modifier = Modifier.fillMaxWidth()) {
-   val address = ConnectionCheck.normalize(url)
-   val secret = token.trim().ifBlank { if (pair != null && address == pair.first) pair.second else "" }
-   when {
-    address == null -> error = "Enter the HTTPS address of the backend, like https://iris.example.com"
-    secret.length < 32 -> error = "Enter the token. It is at least 32 characters."
-    else -> {
-     checking = true
-     scope.launch {
-      val result = withContext(Dispatchers.IO) { ConnectionCheck.run(address, secret) }
-      checking = false
-      when (result) {
-       is ConnectionCheck.Reached -> { Pairing.save(context, address, secret); done(); (context as? Activity)?.recreate() }
-       ConnectionCheck.Rejected -> error = "The backend rejected this token."
-       ConnectionCheck.Unreachable -> error = "Couldn't reach the backend at this address."
-       ConnectionCheck.BadAddress -> error = "Enter the HTTPS address of the backend."
-      }
-     }
-    }
-   }
-  }
+  DeskAction(if (checking) "Connecting…" else "Connect", primary = true, enabled = !checking, modifier = Modifier.fillMaxWidth()) { connect() }
  }
 }
 
