@@ -25,8 +25,8 @@ func TestDescribeSync(t *testing.T) {
 	if detail, _ := describeSync(current, &previous); detail != "commit bbbbbbb" {
 		t.Fatal(detail)
 	}
-	current.InitiatedBy.Automated, current.InitiatedBy.Username = false, "olympus"
-	if detail, link := describeSync(current, &current); detail != "same version again · by olympus" || link != "" {
+	current.InitiatedBy.Automated, current.InitiatedBy.Username = false, "iris"
+	if detail, link := describeSync(current, &current); detail != "same version again · by iris" || link != "" {
 		t.Fatal(detail, link)
 	}
 	single := argoHistory{Source: argoSource{RepoURL: "https://git.internal/x"}, Revision: commit}

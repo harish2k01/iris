@@ -14,7 +14,7 @@ func TestActionPolicyIsOffByDefaultAndProtectsSystemNamespaces(t *testing.T) {
 		t.Fatal("actions must be off unless enabled")
 	}
 	p := loadActionPolicy("true", "")
-	if !p.allows("media") || p.allows("kube-system") || p.allows("olympus") {
+	if !p.allows("media") || p.allows("kube-system") || p.allows("iris") || p.allows("olympus") {
 		t.Fatal("unexpected namespace decision")
 	}
 	if loadActionPolicy("true", "media, home").allows("monitoring") {

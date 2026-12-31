@@ -14,8 +14,8 @@ import (
 	"time"
 )
 
-// actionPolicy gates the few cluster writes Olympus allows. Actions are off unless ACTIONS_ENABLED=true,
-// and the service account also needs the separate olympus-actions role.
+// actionPolicy gates the few cluster writes Iris allows. Actions are off unless ACTIONS_ENABLED=true,
+// and the service account also needs the separate iris-actions role.
 type actionPolicy struct {
 	enabled    bool
 	namespaces map[string]bool // empty = every namespace except the protected ones
@@ -23,7 +23,7 @@ type actionPolicy struct {
 	last       map[string]time.Time
 }
 
-var protectedNamespaces = map[string]bool{"kube-system": true, "kube-public": true, "kube-node-lease": true, "olympus": true, "argocd": true}
+var protectedNamespaces = map[string]bool{"kube-system": true, "kube-public": true, "kube-node-lease": true, "iris": true, "olympus": true, "argocd": true}
 var dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 var objectName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`)
 
