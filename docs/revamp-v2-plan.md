@@ -18,8 +18,8 @@ Alternatives considered: *Argus* (the hundred-eyed watchman; too close to Argo C
 What changes with the name:
 - Launcher label, icon, in-app strings, widget names, notification channels, README and docs.
 - `applicationId` stays `dev.olympus.desk`. Changing it would install a second app and force re-pairing; nobody sees it.
-- Backend Kubernetes names (namespace `olympus`, `olympus-backend`, PVC `olympus-history`) stay. Renaming the namespace means migrating the PVC, which isn't worth it. Container image and Helm/Argo app can take the new name later.
-- The GitHub repo is renamed `olympus` → `iris` (GitHub redirects the old URL). homelab-ops `argocd-apps/olympus.yaml` follows it in harish2k01/homelab-ops#485. The Go module path is `github.com/harish2k01/iris/backend`.
+- The backend runs in Kubernetes as `iris`: namespace `iris`, `iris-backend`, PVC `iris-history`. Its Helm chart is `charts/iris` in homelab-ops.
+- The GitHub repo is renamed `olympus` → `iris` (GitHub redirects the old URL). homelab-ops deploys the backend from `argocd-apps/iris.yaml`. The Go module path is `github.com/harish2k01/iris/backend`.
 
 ## 1. Fix the write churn first (blocks everything else)
 
@@ -102,7 +102,7 @@ is thin; a problem arc is thick, coloured, and carries its shape glyph. An unkno
 | 8c | Small Iris: Glance, Problem, Cluster and Settings, no side rail. Cluster opens from the ring and holds nodes (CPU, memory, pods) and services; a node opens its charts. Storage and Changes keep feeding the ring but lose their screens; logs become links. Needs per-node CPU and memory history (1, 6 and 24 h) from the backend | Merged (#28) |
 | 8d | Movement on the glance: rolling digits, a breathing ring with a heart, problems arriving and clearing, a slow change to night, and the ring opening Cluster | Merged (#32) |
 | 8f | Keep the phone's Wi-Fi awake while Iris is on screen, against the connection stalls of 29 and 31 December | Merged (#36) |
-| 8g | Backend renamed from olympus to iris in Kubernetes: namespace, workload, secrets, history volume, image and address | Merged (#37), switch-over in progress |
+| 8g | Backend renamed from olympus to iris in Kubernetes: namespace, workload, secrets, history volume, image and address; the chart now lives in homelab-ops | Done (#37) |
 | 9 | 72 h soak on the Redmi Note 7, signed release | Not started (signing key still needed) |
 
 ## Brightness rules
@@ -121,7 +121,7 @@ Settings offers Dimmer, Normal and Brighter, or leaving it to the phone.
 
 ## Decisions
 
-- Name: Iris. The GitHub repo is renamed; the container image (`olympus-backend`) and Kubernetes names stay.
+- Name: Iris. The GitHub repo is renamed; the container image is `iris-backend` and the Kubernetes names are `iris`.
 - Connecting stays simple: type the backend address and the `API_TOKEN` once. No QR codes or pairing exchange.
 
 - Changes links each sync to its Git commit instead of listing merged Renovate PRs, so it needs no GitHub token.
