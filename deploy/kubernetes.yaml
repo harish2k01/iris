@@ -85,7 +85,7 @@ metadata:
   name: olympus-backend
   namespace: olympus
 spec:
-  replicas: 1
+  replicas: 0
   strategy: {type: Recreate}
   selector:
     matchLabels: {app: olympus-backend}
