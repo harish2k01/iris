@@ -66,8 +66,9 @@ func writeChurn(perDay, size float64) bool {
 const claimLabels = "namespace,persistentvolumeclaim"
 
 // A week of history, so one busy day or a database compacting itself is not a forecast. Volumes younger than
-// three days have too little to go on, and the ratio drops volumes that no longer exist.
-var fillsSoonQuery = fmt.Sprintf(`predict_linear(kubelet_volume_stats_available_bytes[7d], 30*86400) < 0 and on(%[1]s) (kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes) <= %[2]g and on(%[1]s) kubelet_volume_stats_used_bytes offset 3d`, claimLabels, volumeWarningRatio)
+// three days have too little to go on, and the ratio drops volumes that no longer exist. Shrinking a volume
+// looks like losing free space, so one resized within the week waits until the week holds a single size.
+var fillsSoonQuery = fmt.Sprintf(`predict_linear(kubelet_volume_stats_available_bytes[7d], 30*86400) < 0 and on(%[1]s) (kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes) <= %[2]g and on(%[1]s) kubelet_volume_stats_used_bytes offset 3d unless on(%[1]s) (max by(%[1]s) (max_over_time(kubelet_volume_stats_capacity_bytes[7d])) > min by(%[1]s) (min_over_time(kubelet_volume_stats_capacity_bytes[7d])))`, claimLabels, volumeWarningRatio)
 
 const (
 	volumeUsedQuery   = `max by(` + claimLabels + `) (kubelet_volume_stats_used_bytes)`

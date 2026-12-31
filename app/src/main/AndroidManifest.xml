@@ -24,7 +24,11 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/olympus_widget_keyguard_info" />
         </receiver>
-        <activity android:name=".MainActivity" android:exported="true">
+        <!-- Compose follows these changes itself. Restarting for them, as when the phone turns dark in the evening, would drop
+             the live connection and anything half typed. adjustResize lets a page scroll clear of the keyboard. -->
+        <activity android:name=".MainActivity" android:exported="true"
+            android:configChanges="uiMode|keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
