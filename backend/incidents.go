@@ -45,6 +45,10 @@ func (s *server) reconcileIncidents(current []Event, complete map[string]bool, n
 				old.ResolvedAt = now
 				old.LastSeen = now
 				old.Evidence = "Condition no longer active in a successful " + old.Domain + " snapshot"
+			} else if removedFromSource(old, complete, now) {
+				old.State = "Resolved"
+				old.ResolvedAt = now
+				old.Evidence = "No longer listed by " + old.Domain + "; it was removed"
 			} else {
 				old.State = "Unknown"
 				old.Evidence = "Current state unavailable; recovery has not been confirmed"
@@ -65,6 +69,26 @@ func (s *server) reconcileIncidents(current []Event, complete map[string]bool, n
 		}
 	}
 	return active
+}
+
+// An exporter that has just restarted can leave out monitors it has not checked yet.
+const removedMonitorGrace = 10 * time.Minute
+
+// removedFromSource reports whether an incident's subject was deleted: its source answered with a full list that
+// no longer includes it. A missing node is never treated as removed, because that can be the problem itself.
+func removedFromSource(e Event, complete map[string]bool, now string) bool {
+	if !complete[e.Domain] || complete["resource:"+e.ID] {
+		return false
+	}
+	switch e.Domain {
+	case "Argo CD":
+		return true
+	case "Uptime Kuma":
+		at, err := time.Parse(time.RFC3339, now)
+		seen, _ := time.Parse(time.RFC3339, e.LastSeen)
+		return err == nil && at.Sub(seen) >= removedMonitorGrace
+	}
+	return false
 }
 
 func incident(id, source, title, detail, domain, resource, now string) Event {
