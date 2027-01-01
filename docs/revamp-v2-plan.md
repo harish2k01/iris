@@ -104,6 +104,7 @@ is thin; a problem arc is thick, coloured, and carries its shape glyph. An unkno
 | 8f | Keep the phone's Wi-Fi awake while Iris is on screen, against the connection stalls of 29 and 31 December | Merged (#36) |
 | 8g | Backend renamed from olympus to iris in Kubernetes: namespace, workload, secrets, history volume, image and address; the chart now lives in homelab-ops | Done (#37) |
 | 8h | Volumes resized this week no longer count as filling up. The keyboard no longer covers Connect, and Iris no longer restarts when the phone turns dark | Done |
+| 8i | Incidents for deleted applications and monitors now close, instead of leaving the glance on Unknown | Done |
 | 9 | 72 h soak on the Redmi Note 7, signed release | Not started (signing key still needed) |
 
 ## Brightness rules

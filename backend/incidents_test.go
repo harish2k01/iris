@@ -54,3 +54,28 @@ func TestIntegrationCountersAndUnavailableFields(t *testing.T) {
 		t.Fatal("missing total must not become zero")
 	}
 }
+
+func TestRemovedAppResolvesItsIncident(t *testing.T) {
+	stuck := incident("app:gone", "Argo CD", "gone · Healthy / Unknown", "", "Argo CD", "ns/gone", "2026-10-24T00:00:00Z")
+	stuck.State = "Unknown"
+	s := &server{events: []Event{stuck}}
+	if active := s.reconcileIncidents(nil, map[string]bool{"Argo CD": false}, "2026-10-24T01:00:00Z"); len(active) != 1 || active[0].State != "Unknown" {
+		t.Fatal("an unreachable Argo CD must not resolve")
+	}
+	if active := s.reconcileIncidents(nil, map[string]bool{"Argo CD": true, "resource:app:other": true}, "2026-10-24T01:01:00Z"); len(active) != 0 || s.events[0].State != "Resolved" || s.events[0].ResolvedAt == "" {
+		t.Fatal("an app missing from a full list was removed and must resolve")
+	}
+}
+
+func TestRemovedMonitorResolvesAfterGrace(t *testing.T) {
+	s := &server{events: []Event{incident("monitor:7", "UptimeKuma", "gone is down", "", "Uptime Kuma", "gone", "2026-10-24T00:00:00Z")}}
+	if active := s.reconcileIncidents(nil, map[string]bool{"Uptime Kuma": true}, "2026-10-24T00:09:00Z"); len(active) != 1 || active[0].State != "Unknown" {
+		t.Fatal("a monitor missing for a moment must not resolve")
+	}
+	if active := s.reconcileIncidents(nil, map[string]bool{"Uptime Kuma": false}, "2026-10-24T00:20:00Z"); len(active) != 1 {
+		t.Fatal("an unavailable Uptime Kuma must not resolve")
+	}
+	if active := s.reconcileIncidents(nil, map[string]bool{"Uptime Kuma": true}, "2026-10-24T00:21:00Z"); len(active) != 0 || s.events[0].State != "Resolved" {
+		t.Fatal("a monitor missing past the grace period was removed and must resolve")
+	}
+}
